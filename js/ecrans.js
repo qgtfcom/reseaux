@@ -90,7 +90,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
         : p.statut === 'publie' ? '' : p.statut === 'a_refaire' ? `<div class="actions"><button class="btn big ok" data-act="av-valider" data-id="${id}">${ic('check',18)} Valider</button><button class="btn ghost" data-act="av-annuler" data-id="${id}">Remettre dans « À valider »</button></div><div class="actions one"><button class="btn ghost" data-act="av-edit" data-id="${id}">${ic('pencil',16)} Modifier / refaire</button></div>` : `<div class="actions"><button class="btn ghost" data-act="av-edit" data-id="${id}">${ic('pencil',16)} Modifier / refaire</button></div>`;
     const bmedia = canEdit() && p.statut !== 'publie' ? `<div class="actions"><button class="btn ghost" data-act="med-open" data-id="${id}">${ic('clip',16)} ${aMedia(p) ? 'Changer le média' : 'Rattacher un média'}</button>${aMedia(p) ? `<button class="btn ghost danger" data-act="med-retirer" data-id="${id}">Retirer</button>` : ''}</div>` : '';
     const bfich = aMedia(p) ? `<div class="actions"><button class="btn ghost" data-act="av-dl" data-id="${id}">${ic('download',16)} Télécharger (version Facebook)</button><button class="btn ghost" data-act="av-ouvrir" data-id="${id}">${ic('folder',16)} Ouvrir le fichier</button><button class="btn ghost" data-act="av-chemin" data-id="${id}">Copier le dossier</button></div>` : '';
-    const bcreer = canEdit() && !aMedia(p) && ['a_creer', 'a_valider', 'a_refaire'].includes(p.statut) ? `<div class="actions"><button class="btn big" data-act="av-creer" data-id="${id}">${ic('send',16)} Créer la vidéo à l'avance : copier la demande pour Claude</button></div>` : '';
+    const bcreer = canEdit() && !aMedia(p) && ['a_creer', 'a_valider', 'a_refaire'].includes(p.statut) ? `<div class="actions"><button class="btn big" data-act="av-creer" data-id="${id}">${ic('send',16)} Fabriquer</button></div>` : '';
     const passe = estPasse(p), sc = soc(p.entrepriseId);
     const bsuppr = canEdit() && p.statut !== 'publie' ? `<div class="actions one"><button class="btn ghost danger" data-act="av-suppr" data-id="${id}">${ic('trash',16)} Supprimer ce post${aMedia(p) ? ' et sa vidéo' : ''}</button></div>` : '';
     return `<article class="review ${passe ? 'passe' : ''}" id="r-${id}" style="--sc:${esc(sc?.couleur || '#2f54eb')}"><div class="band"></div>${apercu(p)}
@@ -114,8 +114,8 @@ POSTS À PRÉPARER :${corps}${briefs}`;
       .map(([k, icn, l, n, c]) => `<button class="tile t-${c} ${ui.statut === k && !ui.focus ? 'on' : ''}" data-act="av-statut" data-s="${k}"><span class="ti">${ic(icn,20)}</span><span class="tn">${n}</span><span class="tl">${l}</span></button>`).join('');
     const liste = base.filter(p => ui.focus ? p.id === ui.focus : ui.statut === 'passe' ? estPasse(p) : (ui.statut === 'tous' ? p.statut !== 'publie' : p.statut === ui.statut)).sort(tri);
     const vide = { a_valider: 'Rien à valider pour le moment.', passe: 'Aucun post en retard.' }[ui.statut] || 'Aucun post dans cette liste.';
-    const sansMedia = liste.filter(p => !aMedia(p) && ['a_creer', 'a_valider', 'a_refaire'].includes(p.statut));
-    const lot = !ui.focus && ui.statut === 'a_creer' && sansMedia.length && canEdit() ? `<div class="banner">${ic('box',18)} ${sansMedia.length} post(s) sans vidéo ni visuel, prévus plus tard. <button class="btn sm" data-act="av-creer-tous">${ic('send',16)} Tout créer à l'avance : copier la demande pour Claude</button></div>` : '';
+    const sansMedia = base.filter(p => !aMedia(p) && ['a_creer', 'a_valider', 'a_refaire'].includes(p.statut));
+    const lot = !ui.focus && sansMedia.length && canEdit() ? `<div class="banner">${ic('box',18)} ${sansMedia.length} post(s) sans vidéo ni visuel. <button class="btn sm" data-act="av-creer-tous">${ic('send',16)} Fabriquer tout</button></div>` : '';
     const nettoyer = !ui.focus && ui.statut === 'passe' && liste.length && canEdit() ? `<div class="banner warn">${ic('clock',18)} ${liste.length} post(s) ont une date déjà passée sans être marqués comme publiés. <button class="btn sm ok" data-act="av-publie-tous">${ic('check',16)} Tout marquer comme publié</button> <button class="btn sm ghost danger" data-act="av-suppr-passes">${ic('trash',16)} Tout supprimer</button> <span class="muted small">(les fichiers restent dans tes dossiers)</span></div>` : '';
     return `<div class="row between"><h1>À valider</h1><div class="row">${canEdit() && FS.supported() && base.some(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)) ? `<button class="btn ghost" data-act="med-auto">${ic('clip',16)} Rattacher automatiquement les médias (${base.filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)).length})</button>` : ''}${filtreHtml()}</div></div>
       ${ui.focus ? `<p><button class="btn ghost" data-act="av-retour">${ic('back',16)} Retour à la liste</button></p>` : `<div class="tiles">${tuiles}</div>`}
@@ -141,7 +141,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const auj = new Date();
     return `<div class="row between"><h1>Planning</h1>${filtreHtml()}</div>
       <div class="row between"><div class="row"><button class="btn ghost" data-act="pl-prev">←</button><button class="btn ghost" data-act="pl-today">Aujourd'hui</button><button class="btn ghost" data-act="pl-next">→</button></div>
-      ${canEdit() ? `<button class="btn" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button><button class="btn" data-act="pl-fabriquer" data-genre="visuel">${ic('send',16)} Fabriquer les visuels</button><button class="btn" data-act="pl-fabriquer" data-genre="video">${ic('send',16)} Fabriquer les vidéos</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
+      ${canEdit() ? `<button class="btn" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
       <div class="week">${jours}</div>
       <section class="card"><div class="row between"><h2>Temps forts</h2>${canEdit() ? '<button class="btn" data-act="ev-add">+ Ajouter un événement</button>' : ''}</div>
         <p class="eyebrow">Cette semaine</p><div class="evs">${evs.map(e => chipEv(e, true)).join('') || '<span class="muted small">Aucun temps fort cette semaine.</span>'}</div>
@@ -305,24 +305,6 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
     'pl-today': () => { ui.semaine = monday(new Date()); c.render(); },
     'pl-open': t => { ui.focus = t.dataset.id; ui.editing = null; c.go('avalider'); },
     'dictee': t => { const champ = $('#' + t.dataset.cible); if (champ) Dictee.basculer(t, champ, toast); },
-    'pl-fabriquer': async t => {
-      const genre = t.dataset.genre === 'video' ? 'video' : 'visuel', lundi = ui.semaine, a = iso(lundi), b = iso(addDays(lundi, 6));
-      const cibles = ui.filtre !== 'all' && soc(ui.filtre) ? [soc(ui.filtre)] : app.societes;
-      const genreDe = p => { const k = String(p.type || p.media?.kind || '').toLowerCase(); return !k ? '' : /vid/.test(k) ? 'video' : 'visuel'; };
-      const posts = app.posts.filter(p => p.date >= a && p.date <= b && !aMedia(p) && ['a_creer', 'a_valider', 'a_refaire'].includes(p.statut) && cibles.some(s => s.id === p.entrepriseId) && (!genreDe(p) || genreDe(p) === genre)).sort(tri);
-      const quoi = genre === 'video' ? 'MES VIDÉOS' : 'MES VISUELS (carrousels + Stories)';
-      let msg;
-      if (posts.length) msg = `FABRIQUE ${quoi} DE LA SEMAINE DU ${a} AU ${b} (Pilote Réseaux)\n\nC'est la suite de « Générer ma semaine » : j'ai validé le planning, tu fabriques maintenant ${genre === 'video' ? 'les vidéos' : 'les visuels'}. Si le planning validé existe dans cette conversation, c'est lui qui prime ; sinon, pars de la liste ci-dessous.\n\n` + await demandeCreation(posts);
-      else msg = `FABRIQUE ${quoi} DE LA SEMAINE DU ${a} AU ${b} (Pilote Réseaux)
-
-C'est la suite de « Générer ma semaine » : le planning que j'ai validé avec toi (société, date, heure, réseaux, titre, accroche) est dans cette conversation. Fabrique maintenant ${genre === 'video' ? 'uniquement les vidéos (celles prévues le mercredi ou le jeudi)' : 'uniquement les visuels : carrousels + Stories (ceux prévus le lundi ou le mardi)'}. Si tu ne retrouves pas ce planning validé, ne devine pas : dis-le-moi et je recolle « Générer ma semaine ».
-
-Lis d'abord Documents\\QG Tfcom\\Reseaux\\recettes\\README.md. Fabrique avec MES photos et vidéos sur MON PC (aucun faux avant/après présenté comme un vrai chantier ; à défaut, média clairement graphique). Pour chaque post : texte par réseau + hashtags, média rangé au bon nom dans Documents\\QG Tfcom\\Reseaux\\<société> (vidéos aussi dans P:\\Dossier pro\\<société>\\Vidéos prêtes à publier), recette enregistrée, puis donne-moi le fichier posts.json à importer (les posts doivent arriver en « À valider »). Si tu n'as pas accès à mon PC dans cette conversation, dis-le tout de suite et arrête-toi.
-
-Société(s) : ${cibles.map(s => s.nom).join(', ')}`;
-      await copy(msg);
-      toast('Demande copiée : colle-la dans la conversation Claude de fabrication (reliée à ton PC).', 7000);
-    },
     'pl-generer': async () => {
       const lundi = ui.semaine, a = iso(lundi), b = iso(addDays(lundi, 6));
       const cibles = ui.filtre !== 'all' && soc(ui.filtre) ? [soc(ui.filtre)] : app.societes;
