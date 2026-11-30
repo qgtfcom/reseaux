@@ -443,16 +443,21 @@ ${briefs}`);
     },
     'med-retirer': async t => { if (!confirm('Retirer le média de ce post ? Les fichiers ne sont pas supprimés.')) return; await savePost(t.dataset.id, { media: {} }); toast('Média retiré'); },
     'med-auto': async () => {
-      const cibles = visibles().filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)); let ok = 0, sans = 0, err = 0;
+      const cibles = visibles().filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)); let ok = 0, sans = 0, err = 0; const rapport = [];
       toast('Recherche des médias…', 60000);
-      for (const sc of app.societes.filter(x => cibles.some(p => p.entrepriseId === x.id))) {
-        let r; try { r = await M.indexer(sc, { geste: true, force: true }); } catch { continue; }
-        for (const p of cibles.filter(x => x.entrepriseId === sc.id)) {
-          const prop = M.proposer(p, r.files); if (!prop.length) { sans++; continue; }
-          try { await rattacher(p, sc, prop); ok++; } catch (e) { err++; }
+      try {
+        for (const sc of app.societes.filter(x => cibles.some(p => p.entrepriseId === x.id))) {
+          let r; try { r = await M.indexer(sc, { geste: true, force: true }); } catch (e) { rapport.push(sc.nom + ' : ' + (e && e.message || e)); continue; }
+          (r.details || []).forEach(l => rapport.push(sc.nom + ' › ' + l));
+          if (!r.lies) rapport.push(sc.nom + ' : aucun dossier d\'enregistrement n\'est choisi sur cet ordinateur (Sociétés › Modifier › Dossiers › Choisir le dossier)');
+          for (const p of cibles.filter(x => x.entrepriseId === sc.id)) {
+            const prop = M.proposer(p, r.files); if (!prop.length) { sans++; continue; }
+            try { await rattacher(p, sc, prop); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
+          }
         }
-      }
+      } catch (e) { rapport.push('Erreur : ' + (e && e.message || e)); }
       toast(`${ok} post(s) rattaché(s)${sans ? ', ' + sans + ' sans fichier correspondant' : ''}${err ? ', ' + err + ' en échec' : ''}`, 7000);
+      if (rapport.length && (sans || err || !ok)) alert('Détail de la recherche des médias :\n\n' + rapport.join('\n'));
     },
     'med-autoriser': async () => { for (const sc of app.societes) { try { await M.indexer(sc, { geste: true, force: true }); } catch {} } c.render(); },
     'pub-modele': t => { const s = soc(t.dataset.s); copy([s.waAccueil, s.waAbsence, s.waRapides].filter(Boolean)[Number(t.dataset.i)]); },

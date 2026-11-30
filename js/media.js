@@ -43,16 +43,21 @@ export const oublier = id => id ? cache.delete(id) : cache.clear();
 /** Liste les médias des dossiers d'enregistrement liés. `geste:true` (clic) autorise à redemander l'accès. */
 export async function indexer(societe, { geste = false, force = false } = {}) {
   if (!force && cache.has(societe.id)) return cache.get(societe.id);
-  const files = [], vus = new Set(); let lies = 0, refuses = 0;
+  const files = [], vus = new Set(), details = []; let lies = 0, refuses = 0;
+  const delai = (ms, nom) => new Promise((_, no) => setTimeout(() => no(new Error('délai dépassé (' + nom + ')')), ms));
   for (const d of (societe.dossiers || []).filter(x => x.role === 'enregistrement')) {
-    const h = await FS.handleOf(societe.id, d.id); if (!h) continue; lies++;
+    const h = await FS.handleOf(societe.id, d.id);
+    if (!h) { details.push(d.nom + ' : pas de dossier choisi sur cet ordinateur'); continue; }
+    lies++;
     try {
-      const ok = geste ? await FS.ensurePermission(h) : (await h.queryPermission({ mode: 'read' })) === 'granted';
-      if (!ok) { refuses++; continue; }
-      for (const f of await FS.listFiles(h, { kinds: ['image', 'video'], depth: 2, limit: 3000 })) { if (vus.has(f.name)) continue; vus.add(f.name); files.push({ ...f, dossier: d.nom, p: parseNom(f.name) }); }
-    } catch { refuses++; }
+      const ok = geste ? await Promise.race([FS.ensurePermission(h), delai(20000, 'autorisation')]) : (await h.queryPermission({ mode: 'read' })) === 'granted';
+      if (!ok) { refuses++; details.push(d.nom + ' : accès refusé ou à autoriser'); continue; }
+      const liste = await Promise.race([FS.listFiles(h, { kinds: ['image', 'video'], depth: 2, limit: 3000 }), delai(45000, 'lecture du dossier')]);
+      let n = 0; for (const f of liste) { if (vus.has(f.name)) continue; vus.add(f.name); n++; files.push({ ...f, dossier: d.nom, p: parseNom(f.name) }); }
+      details.push(d.nom + ' : ' + n + ' fichier(s) lu(s)');
+    } catch (e) { refuses++; details.push(d.nom + ' : ' + (e && e.message || e)); }
   }
-  const r = { files, lies, refuses };
+  const r = { files, lies, refuses, details };
   if (!refuses) cache.set(societe.id, r);
   return r;
 }

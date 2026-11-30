@@ -25,11 +25,11 @@ export async function ensurePermission(h, write = false) {
 }
 
 /** Liste les fichiers d'un dossier (sous-dossiers compris, profondeur 3). */
-export async function listFiles(h, { kinds = ['image', 'video'], depth = 3, limit = 400 } = {}) {
-  const out = [];
+export async function listFiles(h, { kinds = ['image', 'video'], depth = 3, limit = 400, maxVus = 20000 } = {}) {
+  const out = []; let vus = 0;
   async function walk(dir, path, d) {
     for await (const [name, e] of dir.entries()) {
-      if (out.length >= limit) return;
+      if (out.length >= limit || ++vus > maxVus) return;   // garde-fou : un dossier énorme (pCloud…) ne doit jamais bloquer la recherche
       if (e.kind === 'directory') { if (d < depth && !name.startsWith('.')) await walk(e, path + name + '/', d + 1); }
       else { const k = kindOf(name); if (k && kinds.includes(k)) out.push({ name, path: path + name, kind: k, handle: e }); }
     }
