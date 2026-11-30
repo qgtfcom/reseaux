@@ -7,6 +7,7 @@ import { zip } from './zip.js';
 import { ecrireEtVerifier, texteLisible } from './archive.js';
 
 export const DOSSIER_ZIP = 'Sauvegardes semaine';
+export const DOSSIER_PC = 'Sauvegardes';
 const MAX_ZIP = 1.2 * 1024 * 1024 * 1024;
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -138,6 +139,8 @@ export async function sauvegarder(app, items, suppr, onEtape = () => {}) {
       onEtape(`${lib} : écriture sur Google Drive et vérification…`);
       const dest = await it.hG.getDirectoryHandle(DOSSIER_ZIP, { create: true });
       const ecrit = await ecrireEtVerifier(dest, nom, bytes);
+      onEtape(`${lib} : copie du ZIP sur le PC et vérification…`);
+      const copie = await ecrireEtVerifier(await it.hPC.getDirectoryHandle(DOSSIER_PC, { create: true }), nom, bytes);   // 2e copie, relue elle aussi, avant toute suppression
       let supprimes = 0, echecs = 0;
       if (suppr) {
         onEtape(`${lib} : ZIP vérifié, nettoyage du PC…`);
@@ -145,7 +148,7 @@ export async function sauvegarder(app, items, suppr, onEtape = () => {}) {
         for (const j of it.jours) await viderSiVide(j);
       }
       await marquer(sem.lundi);
-      rapport.push({ ok: true, lib, msg: `${sem.fichiers.length} fichier(s), ${posts.length} post(s) → ${ecrit} (${mo(bytes.length)}), vérifié` + (suppr ? ` · ${supprimes} supprimé(s) du PC` + (echecs ? `, ${echecs} non supprimé(s)` : '') : '') });
+      rapport.push({ ok: true, lib, msg: `${sem.fichiers.length} fichier(s), ${posts.length} post(s) → ${ecrit} (${mo(bytes.length)}) sur Google Drive + copie sur le PC (dossier ${DOSSIER_PC}), vérifiés` + (suppr ? ` · ${supprimes} supprimé(s) du PC` + (echecs ? `, ${echecs} non supprimé(s)` : '') : '') });
     } catch (e) {
       rapport.push({ ok: false, lib, msg: 'Échec, rien n\'a été supprimé : ' + (e.message || e) });
     }

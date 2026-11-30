@@ -11,7 +11,7 @@ import * as DicteeTous from './dictee-partout.js';
 import * as Sem from './semaine.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.28';
+const VERSION = '1.3.29';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -370,7 +370,7 @@ function renderSem() {
   const notif = ('Notification' in window && Notification.permission === 'default') ? '<button class="btn ghost sm" data-act="sem-notif">Activer les notifications</button>' : '';
   let corps = '', pied = '';
   if (a.etape === 'accueil') {
-    corps = `<p>${app.semDue ? `<b>C'est lundi : pense à sauvegarder la semaine ${esc(Sem.libelleSemaine((app.semDue && Sem.lundiPrecedent()) || ''))}.</b><br>` : ''}Un clic range, pour chaque société, tout ce qui a été produit dans la semaine (vidéos, images, textes des posts) dans <b>un ZIP sur Google Drive</b>. Le ZIP est relu pour vérifier, puis les fichiers sont retirés de ce PC.</p>${notif}`;
+    corps = `<p>${app.semDue ? `<b>C'est lundi : pense à sauvegarder la semaine ${esc(Sem.libelleSemaine((app.semDue && Sem.lundiPrecedent()) || ''))}.</b><br>` : ''}Un clic range, pour chaque société, tout ce qui a été produit dans la semaine (vidéos, images, textes des posts) dans <b>un ZIP sur Google Drive</b> (avec une copie du ZIP sur ce PC, dossier « Sauvegardes »). Les ZIP sont relus pour vérifier, puis les fichiers de la semaine sont retirés de ce PC.</p>${notif}`;
     pied = `<span><button class="btn ghost" data-act="sem-later">Plus tard</button> <button class="btn ghost" data-act="sem-rien">Rien cette semaine</button></span><button class="btn" data-act="sem-scan">Sauvegarder maintenant</button>`;
   } else if (a.etape === 'scan') corps = `<p>Recherche des fichiers…</p><p class="muted">${esc(a.msg)}</p>`;
   else if (a.etape === 'choix') {
