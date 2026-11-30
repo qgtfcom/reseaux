@@ -6,9 +6,10 @@ import * as Arch from './archive.js';
 import * as Media from './media.js';
 import { createEcrans } from './ecrans.js';
 import { ic } from './icons.js';
+import * as Dictee from './dictee.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.10';
+const VERSION = '1.3.11';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -264,6 +265,7 @@ function view() {
   }
 }
 function render() {
+  Dictee.arreter();   // une dictée en cours s'arrête si l'écran est redessiné
   const root = $('#app');
   const needLogin = !S.cfg.ready || (!S.tokenValid() && !S.savedEmail());
   root.innerHTML = needLogin ? gate() : shell(view());
@@ -271,7 +273,7 @@ function render() {
   if (S.cfg.ready) { const b = $('#gbtn') || $('#gbtn-inline'); if (b && navigator.onLine) S.renderButton(b).catch(() => {}); }
   if (app.route === 'acces' && isAdmin() && !app.acces && !app._loadingAcces) { app._loadingAcces = true; loadAcces().finally(() => app._loadingAcces = false); }
 }
-async function refresh() { await loadAll(); if (!$('#modal') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) render(); }
+async function refresh() { await loadAll(); if (!$('#modal') && !Dictee.actif() && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) render(); }
 function go(r) { app.route = r; location.hash = '#/' + r; render(); $('.content')?.classList.add('enter'); window.scrollTo(0, 0); }
 
 /* ============================== Actions ============================== */

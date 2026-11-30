@@ -6,6 +6,7 @@ import { iso, addDays, monday, eventsIn } from './events.js';
 import * as FS from './fs.js';
 import * as M from './media.js';
 import { ic } from './icons.js';
+import * as Dictee from './dictee.js';
 
 const urlOk = u => typeof u === 'string' && /^(https?:|data:|blob:)/i.test(u);
 const QUICK = ['Plus court', 'Plus percutant', 'Plus pro', 'Ajouter la promo', "Moins d'emojis"];
@@ -147,14 +148,16 @@ POSTS À PRÉPARER :${corps}${briefs}`;
         <p class="eyebrow">À préparer, 4 semaines suivantes</p>${suite.length ? `<ul class="up">${suite.map(e => { const n = Math.round((new Date(e.date + 'T12:00') - auj) / 864e5); return `<li><span class="mono">${esc(fmtCourt(new Date(e.date + 'T12:00')))}</span>${chipEv(e, false)}<span class="muted small">${n > 0 ? 'dans ' + n + ' j' : ''}${e.fin ? ' · jusqu\'au ' + esc(fmtCourt(new Date(e.fin + 'T12:00'))) : ''}</span></li>`; }).join('')}</ul>` : '<p class="muted small">Rien de prévu.</p>'}</section>${blocIdees()}`;
   }
   const TYPES_IDEE = { video: 'Vidéo', visuel: 'Visuel (carrousel + Stories)', les_deux: 'Visuel et vidéo' };
+  const micro = id => Dictee.supporte() ? `<button type="button" class="micro" data-act="dictee" data-cible="${id}" aria-pressed="false" aria-label="Dicter" title="Dicter (parler pour écrire)">${ic('mic', 18)}</button>` : '';
   const idees = () => visibles().filter(p => p.statut === 'idee').sort(tri);
   function blocIdees() {
     const l = idees(), dflt = ui.filtre !== 'all' && soc(ui.filtre) ? ui.filtre : app.societes[0]?.id, d0 = iso(addDays(ui.semaine, 1));
     const form = canEdit() ? `<form class="idee-form" onsubmit="return false"><div class="two"><label>Société<select id="id-biz">${app.societes.map(s => `<option value="${esc(s.id)}" ${s.id === dflt ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>
         <label>Date visée<input type="date" id="id-date" value="${esc(d0)}"></label></div>
         <label>Type<select id="id-type">${Object.entries(TYPES_IDEE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-        <label>Idée (titre court)<input id="id-titre" placeholder="Ex. Store ou film : le bon choix pour une salle de réunion"></label>
-        <label>Détails (ce que tu veux voir, ton, plans, chiffres, photos à utiliser…)<textarea id="id-det" rows="3" placeholder="Tout ce qui m'aide à construire le visuel ou la vidéo"></textarea></label>
+        <label>Idée (titre court)<div class="voix"><input id="id-titre" placeholder="Ex. Store ou film : le bon choix pour une salle de réunion">${micro('id-titre')}</div></label>
+        <label>Détails (ce que tu veux voir, ton, plans, chiffres, photos à utiliser…)<div class="voix"><textarea id="id-det" rows="3" placeholder="Tout ce qui m'aide à construire le visuel ou la vidéo"></textarea>${micro('id-det')}</div></label>
+        <p class="muted small">${Dictee.supporte() ? 'Appuie sur le micro, parle, puis réappuie pour arrêter : le texte s\'écrit tout seul (tu peux aussi le corriger au clavier). La première fois, autorise le micro.' : 'La dictée n\'est pas disponible sur ce navigateur : utilise le micro du clavier de ton téléphone.'}</p>
         <div class="row"><button class="btn" data-act="idee-add">${ic('plus',16)} Ajouter l'idée</button></div></form>` : '';
     const liste = l.length ? `<ul class="dos">${l.map(p => `<li><div><b>${esc(p.titre)}</b><div class="muted small">${esc(soc(p.entrepriseId)?.nom)} · ${esc(fmtJour(p.date))} · ${esc(TYPES_IDEE[p.type] || 'Visuel et vidéo')}</div>${p.consignes ? `<div class="small">${esc(p.consignes)}</div>` : ''}</div>${canEdit() ? `<button class="btn sm ghost danger" data-act="idee-del" data-id="${esc(p.id)}">${ic('trash',14)}</button>` : ''}</li>`).join('')}</ul>
       <div class="row"><button class="btn" data-act="idee-copy">${ic('send',16)} Copier les idées pour Claude</button></div>
@@ -301,9 +304,13 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
     'pl-next': () => { ui.semaine = addDays(ui.semaine, 7); c.render(); },
     'pl-today': () => { ui.semaine = monday(new Date()); c.render(); },
     'pl-open': t => { ui.focus = t.dataset.id; ui.editing = null; c.go('avalider'); },
+    'dictee': t => { const champ = $('#' + t.dataset.cible); if (champ) Dictee.basculer(t, champ, toast); },
     'idee-add': async () => {
+      await Dictee.arreter();
       const g = k => ($('#id-' + k)?.value || '').trim();
-      if (!g('titre') || !g('date')) return toast('Écris au moins le titre de l\'idée et la date visée');
+      // Idée dictée en un seul bloc : si le titre est vide, on le tire du début des détails
+      if (!g('titre') && g('det')) { const el = $('#id-titre'); if (el) { const d = g('det').split(/[.!?\n]/)[0].trim(); el.value = d.length > 80 ? d.slice(0, 77).replace(/\s+\S*$/, '') + '…' : d; } }
+      if (!g('titre') || !g('date')) return toast('Écris ou dicte au moins l\'idée et la date visée');
       const sc = soc(g('biz'));
       await DB.saveDoc('posts', uid('idee'), { entrepriseId: g('biz'), titre: g('titre'), consignes: g('det'), type: g('type'), date: g('date'), heure: sc?.heure || '10:00', reseaux: sc?.reseaux || [], textes: {}, hashtags: '', script: '', source: 'idee-manuelle', statut: 'idee', majLe: new Date().toISOString() });
       await S.refreshPending(); await c.refresh(); toast('Idée ajoutée'); S.sync().then(c.refresh);

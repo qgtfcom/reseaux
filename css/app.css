@@ -187,3 +187,11 @@ code,pre{background:var(--sunk);padding:2px 6px;border-radius:8px}
 }
 @media (max-width:820px){.review{grid-template-columns:1fr}.week{grid-template-columns:1fr}.week .day{min-height:0}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Dictée vocale : bouton micro posé dans le champ */
+.voix{position:relative}.voix>input,.voix>textarea{padding-right:58px}
+.micro{position:absolute;right:6px;top:8px;width:42px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--accent);cursor:pointer;transition:background var(--t),color var(--t)}
+.micro:hover{background:var(--sunk)}
+.micro.rec{background:var(--bad);border-color:var(--bad);color:#fff;animation:micpulse 1.3s ease-in-out infinite}
+@keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.5)}50%{box-shadow:0 0 0 8px rgba(220,38,38,0)}}
+@media (prefers-reduced-motion:reduce){.micro.rec{animation:none}}
