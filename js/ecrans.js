@@ -141,7 +141,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const auj = new Date();
     return `<div class="row between"><h1>Planning</h1>${filtreHtml()}</div>
       <div class="row between"><div class="row"><button class="btn ghost" data-act="pl-prev">←</button><button class="btn ghost" data-act="pl-today">Aujourd'hui</button><button class="btn ghost" data-act="pl-next">→</button></div>
-      ${canEdit() ? `<button class="btn" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
+      ${canEdit() ? `<button class="btn" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button><button class="btn" data-act="pl-fabriquer" data-genre="visuel">${ic('send',16)} Fabriquer les visuels</button><button class="btn" data-act="pl-fabriquer" data-genre="video">${ic('send',16)} Fabriquer les vidéos</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
       <div class="week">${jours}</div>
       <section class="card"><div class="row between"><h2>Temps forts</h2>${canEdit() ? '<button class="btn" data-act="ev-add">+ Ajouter un événement</button>' : ''}</div>
         <p class="eyebrow">Cette semaine</p><div class="evs">${evs.map(e => chipEv(e, true)).join('') || '<span class="muted small">Aucun temps fort cette semaine.</span>'}</div>
@@ -305,6 +305,24 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
     'pl-today': () => { ui.semaine = monday(new Date()); c.render(); },
     'pl-open': t => { ui.focus = t.dataset.id; ui.editing = null; c.go('avalider'); },
     'dictee': t => { const champ = $('#' + t.dataset.cible); if (champ) Dictee.basculer(t, champ, toast); },
+    'pl-fabriquer': async t => {
+      const genre = t.dataset.genre === 'video' ? 'video' : 'visuel', lundi = ui.semaine, a = iso(lundi), b = iso(addDays(lundi, 6));
+      const cibles = ui.filtre !== 'all' && soc(ui.filtre) ? [soc(ui.filtre)] : app.societes;
+      const genreDe = p => { const k = String(p.type || p.media?.kind || '').toLowerCase(); return !k ? '' : /vid/.test(k) ? 'video' : 'visuel'; };
+      const posts = app.posts.filter(p => p.date >= a && p.date <= b && !aMedia(p) && ['a_creer', 'a_valider', 'a_refaire'].includes(p.statut) && cibles.some(s => s.id === p.entrepriseId) && (!genreDe(p) || genreDe(p) === genre)).sort(tri);
+      const quoi = genre === 'video' ? 'MES VIDÉOS' : 'MES VISUELS (carrousels + Stories)';
+      let msg;
+      if (posts.length) msg = `FABRIQUE ${quoi} DE LA SEMAINE DU ${a} AU ${b} (Pilote Réseaux)\n\nC'est la suite de « Générer ma semaine » : j'ai validé le planning, tu fabriques maintenant ${genre === 'video' ? 'les vidéos' : 'les visuels'}. Si le planning validé existe dans cette conversation, c'est lui qui prime ; sinon, pars de la liste ci-dessous.\n\n` + await demandeCreation(posts);
+      else msg = `FABRIQUE ${quoi} DE LA SEMAINE DU ${a} AU ${b} (Pilote Réseaux)
+
+C'est la suite de « Générer ma semaine » : le planning que j'ai validé avec toi (société, date, heure, réseaux, titre, accroche) est dans cette conversation. Fabrique maintenant ${genre === 'video' ? 'uniquement les vidéos (celles prévues le mercredi ou le jeudi)' : 'uniquement les visuels : carrousels + Stories (ceux prévus le lundi ou le mardi)'}. Si tu ne retrouves pas ce planning validé, ne devine pas : dis-le-moi et je recolle « Générer ma semaine ».
+
+Lis d'abord Documents\\QG Tfcom\\Reseaux\\recettes\\README.md. Fabrique avec MES photos et vidéos sur MON PC (aucun faux avant/après présenté comme un vrai chantier ; à défaut, média clairement graphique). Pour chaque post : texte par réseau + hashtags, média rangé au bon nom dans Documents\\QG Tfcom\\Reseaux\\<société> (vidéos aussi dans P:\\Dossier pro\\<société>\\Vidéos prêtes à publier), recette enregistrée, puis donne-moi le fichier posts.json à importer (les posts doivent arriver en « À valider »). Si tu n'as pas accès à mon PC dans cette conversation, dis-le tout de suite et arrête-toi.
+
+Société(s) : ${cibles.map(s => s.nom).join(', ')}`;
+      await copy(msg);
+      toast('Demande copiée : colle-la dans la conversation Claude de fabrication (reliée à ton PC).', 7000);
+    },
     'pl-generer': async () => {
       const lundi = ui.semaine, a = iso(lundi), b = iso(addDays(lundi, 6));
       const cibles = ui.filtre !== 'all' && soc(ui.filtre) ? [soc(ui.filtre)] : app.societes;
