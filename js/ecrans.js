@@ -430,7 +430,7 @@ ${briefs}`);
     'med-open': async t => {
       const p = P(t.dataset.id), s = soc(p.entrepriseId);
       try { const r = await M.indexer(s, { geste: true, force: true }); const prop = M.proposer(p, r.files).map(x => x.nom), deja = (p.media?.fichiers || []).map(x => x.nom);
-        ui.med = { id: p.id, files: r.files, lies: r.lies, propose: prop, sel: new Set(deja.length ? deja : prop) }; ui.med.propose = [...new Set([...prop, ...deja])]; renderMed(); } catch (e) { toast('Dossier inaccessible : ' + e.message); }
+        ui.med = { id: p.id, files: r.files, lies: r.lies, refuses: r.refuses, details: r.details, propose: prop, sel: new Set(deja.length ? deja : prop) }; ui.med.propose = [...new Set([...prop, ...deja])]; renderMed(); } catch (e) { toast('Dossier inaccessible : ' + e.message); }
     },
     'med-choisir': async () => {
       const d = ui.med; if (!d) return; const p = P(d.id), s = soc(p.entrepriseId);
@@ -439,9 +439,14 @@ ${briefs}`);
         if (!dos) { await M.ensureDossiersLocaux(app); dos = { id: 'rec-C' }; }
         const nom = await FS.link(s.id, dos.id); M.oublier(s.id);
         const r = await M.indexer(s, { geste: true, force: true }); const prop = M.proposer(p, r.files).map(x => x.nom);
-        d.files = r.files; d.lies = r.lies; d.propose = prop; d.sel = new Set(prop); renderMed();
+        d.files = r.files; d.lies = r.lies; d.refuses = r.refuses; d.details = r.details; d.propose = prop; d.sel = new Set(prop); renderMed();
         toast(`Dossier « ${nom} » choisi : ${r.files.length} fichier(s) trouvé(s), ${prop.length} pour ce post`, 6000);
       } catch (e) { if (!(e && e.name === 'AbortError')) toast('Échec : ' + (e && e.message || e), 6000); }
+    },
+    'med-reautoriser': async () => {
+      const d = ui.med; if (!d) return; const p = P(d.id), s = soc(p.entrepriseId);
+      try { const r = await M.indexer(s, { geste: true, force: true }); const prop = M.proposer(p, r.files).map(x => x.nom);
+        d.files = r.files; d.lies = r.lies; d.refuses = r.refuses; d.details = r.details; d.propose = prop; d.sel = new Set(prop); renderMed(); } catch (e) { toast('Échec : ' + (e && e.message || e), 6000); }
     },
     'med-toggle': t => { const d = ui.med; t.checked ? d.sel.add(t.dataset.nom) : d.sel.delete(t.dataset.nom); const n = $('#modal footer .muted'); if (n) n.textContent = d.sel.size + ' fichier(s) choisi(s)'; },
     'med-close': () => { ui.med = null; renderMed(); },
@@ -482,7 +487,7 @@ ${briefs}`);
     const p = P(d.id), prop = new Set(d.propose), ligne = f => `<li><label class="chk"><input type="checkbox" data-act="med-toggle" data-nom="${esc(f.name)}" ${d.sel.has(f.name) ? 'checked' : ''}> <span><b>${esc(f.name)}</b><span class="muted small"> — ${esc(etiquette(infoFichier(f)))} · ${esc(f.dossier)}</span></span></label></li>`;
     const a = d.propose.map(n => d.files.find(f => f.name === n)).filter(Boolean), b = d.files.filter(f => !prop.has(f.name)).sort((x, y) => y.name.localeCompare(x.name)).slice(0, 150);
     const corps = d.attente ? `<p>${esc(d.attente)}</p>` : !d.lies ? '<p>Aucun dossier d\'enregistrement n\'est choisi sur cet ordinateur. Va dans <b>Sociétés › Modifier › Dossiers</b> et clique « Choisir le dossier ».</p>'
-      : `<p class="muted small">Le logiciel retrouve les fichiers d'après leur nom (« Société - AAAA-MM-JJ - Titre - Réseau »). Coche ceux de ce post : ils ne sont ni copiés ni modifiés.</p>
+      : `${d.refuses ? `<div class="banner warn"><b>Accès aux dossiers à autoriser.</b> Clique sur « Autoriser » puis « Autoriser » dans la fenêtre de Chrome.<ul>${(d.details || []).map(x => '<li>' + esc(x) + '</li>').join('')}</ul><button class="btn sm" data-act="med-reautoriser">Autoriser l'accès</button></div>` : `<p class="muted small">${(d.details || []).map(esc).join(' · ')}</p>`}<p class="muted small">Le logiciel retrouve les fichiers d'après leur nom (« Société - AAAA-MM-JJ - Titre - Réseau »). Coche ceux de ce post : ils ne sont ni copiés ni modifiés.</p>
          <h3>Proposés pour « ${esc(p?.titre)} » (${a.length})</h3><ul class="dos">${a.map(ligne).join('') || '<li class="muted">Aucun fichier ne correspond au titre et à la date.</li>'}</ul>
          <h3>Autres fichiers (${d.files.length - a.length})</h3><ul class="dos">${b.map(ligne).join('') || '<li class="muted">—</li>'}</ul>`;
     m.innerHTML = `<div class="dialog wide"><header><h2>Média du post</h2>${d.attente ? '' : '<button class="btn ghost" data-act="med-close">✕</button>'}</header><div class="body">${corps}</div>

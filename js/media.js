@@ -45,12 +45,16 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
   if (!force && cache.has(societe.id)) return cache.get(societe.id);
   const files = [], vus = new Set(), details = []; let lies = 0, refuses = 0;
   const delai = (ms, nom) => new Promise((_, no) => setTimeout(() => no(new Error('délai dépassé (' + nom + ')')), ms));
-  for (const d of (societe.dossiers || []).filter(x => x.role === 'enregistrement')) {
-    const h = await FS.handleOf(societe.id, d.id);
+  const dossiers = (societe.dossiers || []).filter(x => x.role === 'enregistrement');
+  // Les demandes d'autorisation doivent partir tout de suite après le clic (sinon Chrome les ignore) : on les lance toutes d'abord, en parallèle.
+  const hs = await Promise.all(dossiers.map(d => FS.handleOf(societe.id, d.id)));
+  const perms = hs.map(h => h ? (geste ? Promise.race([FS.ensurePermission(h), delai(30000, 'autorisation')]).catch(() => false) : h.queryPermission({ mode: 'read' }).then(x => x === 'granted').catch(() => false)) : null);
+  for (let i = 0; i < dossiers.length; i++) {
+    const d = dossiers[i], h = hs[i];
     if (!h) { details.push(d.nom + ' : pas de dossier choisi sur cet ordinateur'); continue; }
     lies++;
     try {
-      const ok = geste ? await Promise.race([FS.ensurePermission(h), delai(20000, 'autorisation')]) : (await h.queryPermission({ mode: 'read' })) === 'granted';
+      const ok = await perms[i];
       if (!ok) { refuses++; details.push(d.nom + ' : accès refusé ou à autoriser'); continue; }
       const liste = await Promise.race([FS.listFiles(h, { kinds: ['image', 'video'], depth: 2, limit: 3000 }), delai(45000, 'lecture du dossier')]);
       let n = 0; for (const f of liste) { if (vus.has(f.name)) continue; vus.add(f.name); n++; files.push({ ...f, dossier: d.nom, p: parseNom(f.name) }); }
