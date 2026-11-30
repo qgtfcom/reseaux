@@ -48,18 +48,23 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
   const dossiers = (societe.dossiers || []).filter(x => x.role === 'enregistrement');
   // Les demandes d'autorisation doivent partir tout de suite après le clic (sinon Chrome les ignore) : on les lance toutes d'abord, en parallèle.
   const hs = await Promise.all(dossiers.map(d => FS.handleOf(societe.id, d.id)));
-  const perms = hs.map(h => h ? (geste ? Promise.race([FS.ensurePermission(h), delai(30000, 'autorisation')]).catch(() => false) : h.queryPermission({ mode: 'read' }).then(x => x === 'granted').catch(() => false)) : null);
-  for (let i = 0; i < dossiers.length; i++) {
-    const d = dossiers[i], h = hs[i];
-    if (!h) { details.push(d.nom + ' : pas de dossier choisi sur cet ordinateur'); continue; }
-    lies++;
+  const perms = hs.map(h => h ? (geste ? Promise.race([FS.ensurePermission(h), delai(15000, 'autorisation')]).catch(() => false) : h.queryPermission({ mode: 'read' }).then(x => x === 'granted').catch(() => false)) : null);
+  // Chaque dossier est traité en parallèle : un dossier lent (disque Google Drive, pCloud) ne bloque plus les autres.
+  const res = await Promise.all(dossiers.map(async (d, i) => {
+    const h = hs[i];
+    if (!h) return { d, txt: d.nom + ' : pas de dossier choisi sur cet ordinateur', lie: false };
     try {
       const ok = await perms[i];
-      if (!ok) { refuses++; details.push(d.nom + ' : accès refusé ou à autoriser'); continue; }
-      const liste = await Promise.race([FS.listFiles(h, { kinds: ['image', 'video'], depth: 2, limit: 3000 }), delai(45000, 'lecture du dossier')]);
-      let n = 0; for (const f of liste) { if (vus.has(f.name)) continue; vus.add(f.name); n++; files.push({ ...f, dossier: d.nom, p: parseNom(f.name) }); }
-      details.push(d.nom + ' : ' + n + ' fichier(s) lu(s)');
-    } catch (e) { refuses++; details.push(d.nom + ' : ' + (e && e.message || e)); }
+      if (!ok) return { d, txt: d.nom + ' : accès refusé ou à autoriser', lie: true, refus: true };
+      const liste = await Promise.race([FS.listFiles(h, { kinds: ['image', 'video'], depth: 2, limit: 3000 }), delai(25000, 'lecture du dossier')]);
+      return { d, liste, lie: true };
+    } catch (e) { return { d, txt: d.nom + ' : ' + (e && e.message || e), lie: true, refus: true }; }
+  }));
+  for (const x of res) {
+    if (x.lie) lies++;
+    if (x.refus) refuses++;
+    if (x.liste) { let n = 0; for (const f of x.liste) { if (vus.has(f.name)) continue; vus.add(f.name); n++; files.push({ ...f, dossier: x.d.nom, p: parseNom(f.name) }); } details.push(x.d.nom + ' : ' + n + ' fichier(s) lu(s)'); }
+    else details.push(x.txt);
   }
   const r = { files, lies, refuses, details };
   if (!refuses) cache.set(societe.id, r);

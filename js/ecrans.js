@@ -460,7 +460,7 @@ ${briefs}`);
     'med-retirer': async t => { if (!confirm('Retirer le média de ce post ? Les fichiers ne sont pas supprimés.')) return; await savePost(t.dataset.id, { media: {} }); toast('Média retiré'); },
     'med-auto': async () => {
       const cibles = visibles().filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)); let ok = 0, sans = 0, err = 0; const rapport = [];
-      toast('Recherche des médias…', 60000);
+      toast('Recherche des médias…', 40000);
       try {
         for (const sc of app.societes.filter(x => cibles.some(p => p.entrepriseId === x.id))) {
           let r; try { r = await M.indexer(sc, { geste: true, force: true }); } catch (e) { rapport.push(sc.nom + ' : ' + (e && e.message || e)); continue; }
