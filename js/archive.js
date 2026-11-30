@@ -65,7 +65,7 @@ async function fetchMedia(url) {
   } catch { return null; }
 }
 
-const texteLisible = p => {
+export const texteLisible = p => {
   const nets = (p.reseaux || []).map(n => NETS[n]?.l || n).join(', ');
   const bloc = Object.entries(p.textes || {}).map(([n, t]) => `-- ${NETS[n]?.l || n} --\n${t}`).join('\n\n');
   return `=== ${p.date || '?'} ${p.heure || ''} · ${p.titre || '(sans titre)'} ===\nRéseaux : ${nets || '—'}\nStatut : ${STATUTS[p.statut] || p.statut}${p.publieLe ? ' le ' + String(p.publieLe).slice(0, 10) : ''}\n${bloc}${p.hashtags ? '\nHashtags : ' + p.hashtags : ''}\n`;

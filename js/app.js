@@ -7,16 +7,18 @@ import * as Media from './media.js';
 import { createEcrans } from './ecrans.js';
 import { ic } from './icons.js';
 import * as Dictee from './dictee.js';
+import * as DicteeTous from './dictee-partout.js';
+import * as Sem from './semaine.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.27';
+const VERSION = '1.3.28';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = d => { try { return new Date(String(d).slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }); } catch { return ''; } };
 const fmtTime = d => d ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
 
-const app = { route: 'accueil', societes: [], posts: [], videos: [], regles: null, params: { retentionJours: 30, archiveStockage: 'both' }, events: [], archItems: [], arch: null, user: null, wiz: null, acces: null, imported: null, toastT: null };
+const app = { route: 'accueil', societes: [], posts: [], videos: [], regles: null, params: { retentionJours: 30, archiveStockage: 'both' }, events: [], archItems: [], arch: null, sem: null, semDue: false, user: null, wiz: null, acces: null, imported: null, toastT: null };
 
 /* ============================ Données & droits ============================ */
 async function loadAll() {
@@ -29,6 +31,7 @@ async function loadAll() {
   app.imported = await DB.getMeta('imported');
   app.user = S.state.user || (await DB.getMeta('user')) || null;
   app.archItems = Arch.aArchiver(app);
+  try { app.semDue = (await Sem.rappel()).du; Sem.badge(app.semDue ? 1 : 0); } catch {}
 }
 const role = () => app.user?.role || (S.savedEmail() ? 'lecture' : '');
 const canEdit = () => ['admin', 'edition'].includes(role());
@@ -63,11 +66,16 @@ function shell(inner) {
   return `<div class="layout ${collapsed() ? 'collapsed' : ''}"><aside class="side"><div class="brand"><span class="logo-b">${ic('send', 18)}</span><span class="t">Pilote Réseaux</span></div><nav>${nav}</nav>
     <div class="sidefoot"><button class="nav" data-act="side-toggle" title="Replier le menu"><span class="ic">${ic('panel')}</span><span class="lb">Replier</span></button><div class="who">${user}</div></div></aside>
     <main class="main"><header class="top"><div class="statusbar">${net}${pend}${st.syncing ? '<span class="chip">Synchronisation…</span>' : (st.lastSync ? `<span class="chip">Synchro ${fmtTime(st.lastSync)}</span>` : '')}</div>
-    <div class="row"><button class="btn ghost iconbtn" data-act="theme" title="Mode clair / sombre" aria-label="Basculer clair / sombre">${ic(theme() === 'dark' ? 'sun' : 'moon')}</button>
+    <div class="row"><button class="btn ghost iconbtn cloche ${app.semDue ? 'due' : ''}" data-act="sem-open" title="Sauvegarde de la semaine" aria-label="Sauvegarde de la semaine">${ic('bell')}${app.semDue ? '<span class="pastille"></span>' : ''}</button><button class="btn ghost iconbtn" data-act="theme" title="Mode clair / sombre" aria-label="Basculer clair / sombre">${ic(theme() === 'dark' ? 'sun' : 'moon')}</button>
     <button class="btn ghost ${st.syncing ? 'loading' : ''}" data-act="sync">${ic('refresh', 18)}<span>Synchroniser</span></button></div></header>
-    ${bandeauArchive()}
+    ${bandeauSemaine()}${bandeauArchive()}
     ${st.error ? `<div class="banner bad">${esc(st.error)} <span id="gbtn-inline"></span></div>` : ''}
     <div class="content">${inner}</div>${fab}</main></div>`;
+}
+
+function bandeauSemaine() {
+  if (!app.semDue || !canEdit() || !FS.supported()) return '';
+  return `<div class="banner warn">${ic('bell')} <b>Sauvegarde de la semaine à faire.</b> Un seul clic : tout est rangé en ZIP sur Google Drive. <button class="btn sm" data-act="sem-open">Sauvegarder</button></div>`;
 }
 
 function bandeauArchive() {
@@ -323,6 +331,25 @@ const A = {
   'g-save': async () => { const r = structuredClone(app.regles); $$('[data-gid]').forEach(c => { const x = r.globales.find(y => y.id === c.dataset.gid); if (x) x.actif = c.checked; }); await DB.saveDoc('parametres', 'regles', r); await refresh(); toast('Règles enregistrées'); S.sync(); },
   'g-vis-save': async () => { const r = structuredClone(app.regles); r.visibilite = $('#g-vis').value; await DB.saveDoc('parametres', 'regles', r); await refresh(); toast('Enregistré'); S.sync(); },
   'arch-lieu': async t => { await DB.saveDoc('parametres', 'app', { ...app.params, archiveStockage: t.value }); await refresh(); toast('Enregistré'); S.sync(); },
+  'sem-open': () => { app.sem = { etape: 'accueil', items: [], problemes: [], msg: '', rapport: [], suppr: true }; renderSem(); },
+  'sem-close': async () => { app.sem = null; renderSem(); await loadAll(); render(); },
+  'sem-later': async () => { await Sem.popupVu(); A['sem-close'](); },
+  'sem-rien': async () => { await Sem.marquer((await Sem.rappel()).semaine); toast('Semaine passée'); A['sem-close'](); },
+  'sem-notif': async () => { try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Notifications activées' : 'Notifications refusées'); } catch { toast('Notifications indisponibles ici'); } renderSem(); },
+  'sem-scan': async () => {
+    const a = app.sem; if (!FS.supported()) return toast('Utilise Chrome ou Edge sur ordinateur.');
+    a.etape = 'scan'; a.msg = 'Autorisations…'; renderSem();
+    try { const r = await Sem.scanner(app, m => { a.msg = m; renderSem(); }); a.items = r.items; a.problemes = r.problemes; a.etape = 'choix'; }
+    catch (e) { a.items = []; a.problemes = ['Lecture impossible : ' + (e.message || e)]; a.etape = 'choix'; }
+    renderSem();
+  },
+  'sem-chk': t => { const [i, j] = t.dataset.k.split('.').map(Number); app.sem.items[i].semaines[j].coche = t.checked; renderSem(); },
+  'sem-suppr': t => { app.sem.suppr = t.checked; renderSem(); },
+  'sem-run': async () => {
+    const a = app.sem; a.etape = 'run'; renderSem();
+    try { a.rapport = await Sem.sauvegarder(app, a.items, a.suppr, m => { a.msg = m; renderSem(); }); } catch (e) { a.rapport = [{ ok: false, lib: '?', msg: e.message }]; }
+    a.etape = 'fin'; await loadAll(); renderSem();
+  },
   'arch-open': () => { app.arch = { items: app.archItems.slice(), etape: 'confirm', rapport: [], msg: '' }; renderArch(); },
   'arch-close': async () => { app.arch = null; renderArch(); await loadAll(); render(); },
   'arch-run': async () => {
@@ -333,6 +360,38 @@ const A = {
   'ia-save': () => { IA.saveConf({ mode: $('#ia-mode').value, apiKey: $('#ia-key').value.trim(), apiModel: $('#ia-model').value.trim(), ollamaUrl: $('#ia-ourl').value.trim(), ollamaModel: $('#ia-omodel').value.trim() }); toast('IA enregistrée'); },
   'ia-test': async () => { A['ia-save'](); const out = $('#ia-out'); out.textContent = 'Test…'; try { const s = app.societes[0]; const r = await IA.demander(s ? await IA.brief(s, app.regles) + '\n\nRéponds par OK.' : 'Réponds par OK.'); out.textContent = r.aCopier ? "Mode copier-coller : le texte à coller dans ton chat Claude est prêt (copié)." : 'Réponse : ' + r.texte.slice(0, 200); if (r.aCopier) copy(r.aCopier); } catch (e) { out.textContent = 'Échec : ' + e.message; } },
 };
+
+function renderSem() {
+  const a = app.sem; let m = $('#modal'); if (!a) { if (m?.dataset.sem) m.remove(); return; }
+  if (!m) { m = document.createElement('div'); m.id = 'modal'; document.body.appendChild(m); }
+  m.dataset.sem = '1';
+  const fich = (a.items || []).flatMap(it => it.semaines.filter(w => w.coche));
+  const nb = fich.reduce((n, w) => n + w.fichiers.length, 0), oct = fich.reduce((n, w) => n + w.octets, 0);
+  const notif = ('Notification' in window && Notification.permission === 'default') ? '<button class="btn ghost sm" data-act="sem-notif">Activer les notifications</button>' : '';
+  let corps = '', pied = '';
+  if (a.etape === 'accueil') {
+    corps = `<p>${app.semDue ? `<b>C'est lundi : pense à sauvegarder la semaine ${esc(Sem.libelleSemaine((app.semDue && Sem.lundiPrecedent()) || ''))}.</b><br>` : ''}Un clic range, pour chaque société, tout ce qui a été produit dans la semaine (vidéos, images, textes des posts) dans <b>un ZIP sur Google Drive</b>. Le ZIP est relu pour vérifier, puis les fichiers sont retirés de ce PC.</p>${notif}`;
+    pied = `<span><button class="btn ghost" data-act="sem-later">Plus tard</button> <button class="btn ghost" data-act="sem-rien">Rien cette semaine</button></span><button class="btn" data-act="sem-scan">Sauvegarder maintenant</button>`;
+  } else if (a.etape === 'scan') corps = `<p>Recherche des fichiers…</p><p class="muted">${esc(a.msg)}</p>`;
+  else if (a.etape === 'choix') {
+    const liste = a.items.map((it, i) => `<h3>${esc(it.societe.nom)}</h3><ul class="dos">${it.semaines.map((w, j) => `<li><label><input type="checkbox" data-act="sem-chk" data-k="${i}.${j}" ${w.coche ? 'checked' : ''}> <b>Semaine ${esc(Sem.libelleSemaine(w.lundi))}</b>${w.lundi >= Sem.lundiCourant() ? ' <span class="chip">en cours</span>' : ''}<span class="muted small"> · ${w.fichiers.length} fichier(s), ${Sem.mo(w.octets)}</span></label></li>`).join('')}</ul>`).join('');
+    const pb = a.problemes.map(x => `<div class="banner bad">${esc(x)}</div>`).join('');
+    corps = `${pb}${liste || (a.problemes.length ? '' : '<p>Aucun fichier à sauvegarder sur ce PC. 🎉</p>')}${a.items.length ? `<label class="chk"><input type="checkbox" data-act="sem-suppr" ${a.suppr ? 'checked' : ''}> Supprimer ces fichiers du PC une fois le ZIP vérifié</label><p class="muted small">Seuls les fichiers contenus dans le ZIP sont supprimés, après relecture du ZIP. Jamais tes photos sources, ni la musique.</p>` : ''}`;
+    pied = `<button class="btn ghost" data-act="sem-close">Fermer</button>${a.items.length ? `<button class="btn" data-act="sem-run" ${nb ? '' : 'disabled'}>Sauvegarder ${nb} fichier(s) · ${Sem.mo(oct)}</button>` : (a.problemes.length ? '<button class="btn" data-act="sem-scan">Réessayer</button>' : '<button class="btn" data-act="sem-rien">Rien à sauvegarder</button>')}`;
+  } else if (a.etape === 'run') corps = `<p>Sauvegarde en cours, ne ferme pas cette fenêtre…</p><p class="muted">${esc(a.msg)}</p>`;
+  else { corps = `<ul class="dos">${a.rapport.map(r => `<li><div><b>${r.ok ? '✔' : '✖'} ${esc(r.lib)}</b><div class="${r.ok ? 'muted' : 'bad'} small">${esc(r.msg)}</div></div></li>`).join('')}</ul>`; pied = '<span></span><button class="btn" data-act="sem-close">Fermer</button>'; }
+  m.innerHTML = `<div class="dialog"><header><h2>Sauvegarde de la semaine</h2>${a.etape !== 'run' ? '<button class="btn ghost" data-act="sem-close">✕</button>' : ''}</header><div class="body">${corps}</div><footer>${pied || '<span></span>'}</footer></div>`;
+}
+
+async function verifierRappel() {
+  try {
+    if (!canEdit() || !FS.supported() || app.sem || $('#modal')) return;
+    if (!(await Sem.popupDu())) return;
+    await Sem.popupVu();
+    Sem.notifier('Sauvegarde de la semaine', 'Un clic pour ranger la semaine en ZIP sur Google Drive.');
+    A['sem-open']();
+  } catch {}
+}
 
 function renderArch() {
   const a = app.arch; let m = $('#modal'); if (!a) { m?.remove(); return; }
@@ -388,6 +447,8 @@ export async function start() {
   const h = location.hash.replace('#/', ''); if (NAV.some(n => n[0] === h)) app.route = h;
   await loadAll(); render();
   await migrerSeance2();
+  DicteeTous.init(toast);
+  verifierRappel(); setInterval(verifierRappel, 15 * 60 * 1000);
   S.onState(() => { if ($('#modal') || $('#viewer')) return; if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return; render(); });
   S.onState(async s => { if (s.user && s.user.email !== app.user?.email) { await DB.setMeta('user', s.user); app.user = s.user; } });
   S.setOnLogin(async () => { await loadAll(); render(); S.startAutoSync(refresh); });

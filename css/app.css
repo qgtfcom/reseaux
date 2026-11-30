@@ -196,3 +196,7 @@ code,pre{background:var(--sunk);padding:2px 6px;border-radius:8px}
 @keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.5)}50%{box-shadow:0 0 0 8px rgba(220,38,38,0)}}
 @media (prefers-reduced-motion:reduce){.micro.rec{animation:none}}
 .editbox.flash{outline:2px solid var(--brand,#4f46e5);outline-offset:4px;border-radius:12px}
+
+.micro.flot{position:fixed;right:auto;z-index:9999;width:42px;height:34px;box-shadow:var(--sh-up)}
+.cloche{position:relative}.cloche.due{color:var(--warn)}.cloche .pastille{position:absolute;top:8px;right:9px;width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid var(--surface);animation:micpulse 1.6s ease-in-out infinite}
+.dialog h3{margin:12px 0 4px;font-size:15px}.dialog .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600}
