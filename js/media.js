@@ -72,8 +72,8 @@ export async function ouvrirFichier(societe, nom, opts) {
 
 /* ---------------- miniature et rattachement ---------------- */
 /** Miniature unique du post (≤ 20 Ko) : image de la vidéo, mosaïque du carrousel ou image seule. */
-export async function fabriquerMiniature(societe, sel) {
-  const type = typeMedia(sel), ouvrir = f => ouvrirFichier(societe, f.nom);
+export async function fabriquerMiniature(societe, sel, indexes = []) {
+  const type = typeMedia(sel), ouvrir = f => { const x = indexes.find(i => i.name === f.nom); return x ? x.handle.getFile() : ouvrirFichier(societe, f.nom); };
   let r = null;
   if (type === 'video') r = await C.miniatureVideo(await ouvrir(sel.find(f => f.type === 'video' && f.role === 'principal')), { maxBytes: MAX_MINIATURE });
   else if (type === 'carousel') { const fs = (await Promise.all(sel.filter(f => f.role === 'slide').sort(ordre).map(ouvrir))).filter(Boolean); r = await C.mosaique(fs, { maxBytes: MAX_MINIATURE }); }
@@ -81,9 +81,21 @@ export async function fabriquerMiniature(societe, sel) {
   if (!r) throw new Error('Aucune image exploitable dans la sélection');
   return { poster: await C.dataUrl(r.blob), octets: r.blob.size };
 }
-export async function construireMedia(societe, sel) {
-  const { poster, octets } = await fabriquerMiniature(societe, sel);
-  return { kind: typeMedia(sel), fichiers: sel.map(({ nom, type, role, reseau, n }) => ({ nom, type, role, reseau, n })), poster, posterOctets: octets, attacheLe: new Date().toISOString() };
+/** Image de secours (fond noir + titre) si la vidéo ne peut pas être lue pour fabriquer la miniature. */
+async function posterDeSecours(titre) {
+  const c = document.createElement('canvas'); c.width = 360; c.height = 640; const x = c.getContext('2d');
+  x.fillStyle = '#111'; x.fillRect(0, 0, 360, 640); x.fillStyle = '#fff'; x.font = 'bold 26px sans-serif'; x.textAlign = 'center';
+  const mots = String(titre || 'Vidéo').split(' '); let l = '', y = 560; const lignes = [];
+  mots.forEach(m => { if ((l + ' ' + m).length > 24) { lignes.push(l); l = m; } else l = (l + ' ' + m).trim(); }); lignes.push(l);
+  lignes.slice(-4).forEach((t, i, a) => x.fillText(t, 180, y - (a.length - 1 - i) * 34));
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .6)); return { poster: await C.dataUrl(b), octets: b.size };
+}
+export async function construireMedia(societe, sel, indexes = [], titre = '') {
+  let m, secours = '';
+  try { m = await Promise.race([fabriquerMiniature(societe, sel, indexes), new Promise((_, no) => setTimeout(() => no(new Error('délai dépassé')), 40000))]); }
+  catch (e) { secours = (e && e.message) || String(e); m = await posterDeSecours(titre); }
+  const { poster, octets } = m;
+  return { secours, kind: typeMedia(sel), fichiers: sel.map(({ nom, type, role, reseau, n }) => ({ nom, type, role, reseau, n })), poster, posterOctets: octets, attacheLe: new Date().toISOString() };
 }
 
 /* ---------------- affichage local (PC) ---------------- */

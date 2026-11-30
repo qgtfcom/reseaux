@@ -454,8 +454,8 @@ ${briefs}`);
       const d = ui.med, p = P(d.id), s = soc(p.entrepriseId), sel = d.files.filter(f => d.sel.has(f.name)).map(f => infoFichier(f));
       if (!sel.length) return toast('Coche au moins un fichier');
       d.attente = 'Fabrication de la miniature…'; renderMed();
-      try { const m = await rattacher(p, s, sel); ui.med = null; renderMed(); c.render(); toast(`Média rattaché (${m.kind === 'video' ? 'vidéo' : m.kind === 'carousel' ? 'carrousel' : 'image'}, miniature ${Math.round(m.posterOctets / 1024)} Ko)`); }
-      catch (e) { d.attente = ''; renderMed(); toast('Échec : ' + e.message, 6000); }
+      try { const m = await rattacher(p, s, sel, d.files); ui.med = null; renderMed(); c.render(); if (m.secours) alert('Médias rattachés, mais la miniature n\'a pas pu être fabriquée à partir de la vidéo (' + m.secours + '). Une image simple la remplace.'); toast(`Média rattaché (${m.kind === 'video' ? 'vidéo' : m.kind === 'carousel' ? 'carrousel' : 'image'}, miniature ${Math.round(m.posterOctets / 1024)} Ko)`); }
+      catch (e) { d.attente = ''; renderMed(); alert('Le rattachement a échoué : ' + (e && e.message || e)); }
     },
     'med-retirer': async t => { if (!confirm('Retirer le média de ce post ? Les fichiers ne sont pas supprimés.')) return; await savePost(t.dataset.id, { media: {} }); toast('Média retiré'); },
     'med-auto': async () => {
@@ -468,7 +468,7 @@ ${briefs}`);
           if (!r.lies) rapport.push(sc.nom + ' : aucun dossier d\'enregistrement n\'est choisi sur cet ordinateur (Sociétés › Modifier › Dossiers › Choisir le dossier)');
           for (const p of cibles.filter(x => x.entrepriseId === sc.id)) {
             const prop = M.proposer(p, r.files); if (!prop.length) { sans++; continue; }
-            try { await rattacher(p, sc, prop); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
+            try { await rattacher(p, sc, prop, r.files); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
           }
         }
       } catch (e) { rapport.push('Erreur : ' + (e && e.message || e)); }
@@ -493,9 +493,10 @@ ${briefs}`);
     m.innerHTML = `<div class="dialog wide"><header><h2>Média du post</h2>${d.attente ? '' : '<button class="btn ghost" data-act="med-close">✕</button>'}</header><div class="body">${corps}</div>
       <footer><span class="muted small">${d.sel.size} fichier(s) choisi(s)</span>${d.attente ? '' : '<button class="btn ghost" data-act="med-choisir">Choisir le dossier des vidéos…</button>'}${d.attente ? '' : '<button class="btn" data-act="med-save">Rattacher</button>'}</footer></div>`;
   }
-  async function rattacher(p, s, sel) {
-    const media = await M.construireMedia(s, sel);
+  async function rattacher(p, s, sel, indexes = []) {
+    const { secours, ...media } = await M.construireMedia(s, sel, indexes, p.titre);
     await savePost(p.id, { media });
+    if (secours) media.secours = secours;
     return media;
   }
   return { viewAvalider, viewPlanning, viewPublier, actions, renderMed };
