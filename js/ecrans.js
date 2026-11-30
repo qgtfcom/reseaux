@@ -212,7 +212,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     'av-statut': t => { ui.statut = t.dataset.s; ui.focus = null; ui.editing = null; c.render(); },
     'av-retour': () => { ui.focus = null; ui.editing = null; c.render(); },
     'av-net': t => { ui.capNet[t.dataset.id] = t.dataset.n; c.render(); },
-    'av-edit': t => { ui.editing = ui.editing === t.dataset.id ? null : t.dataset.id; c.render(); },
+    'av-edit': t => { ui.editing = ui.editing === t.dataset.id ? null : t.dataset.id; c.render(); if (ui.editing) setTimeout(() => { const e = document.querySelector('.editbox'); if (e) { e.scrollIntoView({ behavior: 'smooth', block: 'start' }); e.classList.add('flash'); } }, 80); },
     'av-valider': async t => { await savePost(t.dataset.id, { statut: 'pret', valideLe: new Date().toISOString() }); toast('Validé : il apparaît dans « Publier »'); },
     'av-suppr': async t => {
       const p = P(t.dataset.id); if (!p) return;

@@ -195,3 +195,4 @@ code,pre{background:var(--sunk);padding:2px 6px;border-radius:8px}
 .micro.rec{background:var(--bad);border-color:var(--bad);color:#fff;animation:micpulse 1.3s ease-in-out infinite}
 @keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.5)}50%{box-shadow:0 0 0 8px rgba(220,38,38,0)}}
 @media (prefers-reduced-motion:reduce){.micro.rec{animation:none}}
+.editbox.flash{outline:2px solid var(--brand,#4f46e5);outline-offset:4px;border-radius:12px}
