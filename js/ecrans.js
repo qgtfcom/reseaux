@@ -438,7 +438,7 @@ ${briefs}`);
     /* médias */
     'med-open': async t => {
       const p = P(t.dataset.id), s = soc(p.entrepriseId);
-      try { const r = await M.indexer(s, { geste: true, force: true }); const prop = M.proposer(p, r.files).map(x => x.nom), deja = (p.media?.fichiers || []).map(x => x.nom);
+      try { const r = await M.indexer(s, { force: true }); const prop = M.proposer(p, r.files).map(x => x.nom), deja = (p.media?.fichiers || []).map(x => x.nom);
         ui.med = { id: p.id, files: r.files, lies: r.lies, refuses: r.refuses, details: r.details, propose: prop, sel: new Set(deja.length ? deja : prop) }; ui.med.propose = [...new Set([...prop, ...deja])]; renderMed(); } catch (e) { toast('Dossier inaccessible : ' + e.message); }
     },
     'med-choisir': async () => {
@@ -451,6 +451,14 @@ ${briefs}`);
         d.files = r.files; d.lies = r.lies; d.refuses = r.refuses; d.details = r.details; d.propose = prop; d.sel = new Set(prop); renderMed();
         toast(`Dossier « ${nom} » choisi : ${r.files.length} fichier(s) trouvé(s), ${prop.length} pour ce post`, 6000);
       } catch (e) { if (!(e && e.name === 'AbortError')) toast('Échec : ' + (e && e.message || e), 6000); }
+    },
+    'med-fichiers': async () => {
+      const d = ui.med; if (!d) return; const p = P(d.id), s = soc(p.entrepriseId);
+      let fl; try { fl = await M.choisir(s); } catch (e) { if (e && e.name === 'AbortError') return; return alert('Choix impossible : ' + (e && e.message || e)); }
+      if (!fl.length) return;
+      const sel = fl.map(f => infoFichier(f)); d.attente = 'Rattachement en cours…'; renderMed();
+      try { const m = await rattacher(p, s, sel, fl); ui.med = null; renderMed(); c.render(); toast('Média rattaché : ' + fl.length + ' fichier(s), lisible sans autorisation', 5000); if (m.secours) alert('Rattaché. La miniature a été remplacée par une image simple (' + m.secours + ').'); }
+      catch (e) { d.attente = ''; renderMed(); alert('Le rattachement a échoué : ' + (e && e.message || e)); }
     },
     'med-reautoriser': async () => {
       const d = ui.med; if (!d) return; const p = P(d.id), s = soc(p.entrepriseId);
@@ -466,23 +474,20 @@ ${briefs}`);
       try { const m = await rattacher(p, s, sel, d.files); ui.med = null; renderMed(); c.render(); if (m.secours) alert('Médias rattachés, mais la miniature n\'a pas pu être fabriquée à partir de la vidéo (' + m.secours + '). Une image simple la remplace.'); toast(`Média rattaché (${m.kind === 'video' ? 'vidéo' : m.kind === 'carousel' ? 'carrousel' : 'image'}, miniature ${Math.round(m.posterOctets / 1024)} Ko)`); }
       catch (e) { d.attente = ''; renderMed(); alert('Le rattachement a échoué : ' + (e && e.message || e)); }
     },
-    'med-retirer': async t => { if (!confirm('Retirer le média de ce post ? Les fichiers ne sont pas supprimés.')) return; await savePost(t.dataset.id, { media: {} }); toast('Média retiré'); },
+    'med-retirer': async t => { if (!confirm('Retirer le média de ce post ? Les fichiers ne sont pas supprimés.')) return; try { const p0 = P(t.dataset.id); await M.oublierCopies(soc(p0.entrepriseId), (p0.media?.fichiers || []).map(f => f.nom)); } catch {} await savePost(t.dataset.id, { media: {} }); toast('Média retiré'); },
     'med-auto': async () => {
       const cibles = visibles().filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)); let ok = 0, sans = 0, err = 0; const rapport = [];
-      toast('Recherche des médias…', 40000);
-      try {
-        for (const sc of app.societes.filter(x => cibles.some(p => p.entrepriseId === x.id))) {
-          let r; try { r = await M.indexer(sc, { geste: true, force: true }); } catch (e) { rapport.push(sc.nom + ' : ' + (e && e.message || e)); continue; }
-          (r.details || []).forEach(l => rapport.push(sc.nom + ' › ' + l));
-          if (!r.lies) rapport.push(sc.nom + ' : aucun dossier d\'enregistrement n\'est choisi sur cet ordinateur (Sociétés › Modifier › Dossiers › Choisir le dossier)');
-          for (const p of cibles.filter(x => x.entrepriseId === sc.id)) {
-            const prop = M.proposer(p, r.files); if (!prop.length) { sans++; continue; }
-            try { await rattacher(p, sc, prop, r.files); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
-          }
-        }
-      } catch (e) { rapport.push('Erreur : ' + (e && e.message || e)); }
+      if (!cibles.length) return toast('Aucun post sans média à rattacher');
+      const sc0 = soc(cibles[0].entrepriseId); let fl;
+      try { fl = await M.choisir(sc0); } catch (e) { if (e && e.name === 'AbortError') return; return alert('Choix impossible : ' + (e && e.message || e)); }
+      if (!fl.length) return;
+      toast('Rattachement…', 40000);
+      for (const p of cibles) {
+        const sc = soc(p.entrepriseId), prop = M.proposer(p, fl); if (!prop.length) { sans++; continue; }
+        try { await rattacher(p, sc, prop, fl); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
+      }
       toast(`${ok} post(s) rattaché(s)${sans ? ', ' + sans + ' sans fichier correspondant' : ''}${err ? ', ' + err + ' en échec' : ''}`, 7000);
-      if (rapport.length && (sans || err || !ok)) alert('Détail de la recherche des médias :\n\n' + rapport.join('\n'));
+      if (!ok) alert('Aucun des fichiers choisis ne correspond à un post (le nom doit contenir la date et le titre : « Société - AAAA-MM-JJ - Titre - Réseau »).' + (rapport.length ? '\n\n' + rapport.join('\n') : ''));
     },
     'med-autoriser': async () => { for (const sc of app.societes) { try { await M.indexer(sc, { geste: true, force: true }); } catch {} } c.render(); },
     'pub-modele': t => { const s = soc(t.dataset.s); copy([s.waAccueil, s.waAbsence, s.waRapides].filter(Boolean)[Number(t.dataset.i)]); },
@@ -495,15 +500,15 @@ ${briefs}`);
     if (!m) { m = document.createElement('div'); m.id = 'modal'; document.body.appendChild(m); }
     const p = P(d.id), prop = new Set(d.propose), ligne = f => `<li><label class="chk"><input type="checkbox" data-act="med-toggle" data-nom="${esc(f.name)}" ${d.sel.has(f.name) ? 'checked' : ''}> <span><b>${esc(f.name)}</b><span class="muted small"> — ${esc(etiquette(infoFichier(f)))} · ${esc(f.dossier)}</span></span></label></li>`;
     const a = d.propose.map(n => d.files.find(f => f.name === n)).filter(Boolean), b = d.files.filter(f => !prop.has(f.name)).sort((x, y) => y.name.localeCompare(x.name)).slice(0, 150);
-    const corps = d.attente ? `<p>${esc(d.attente)}</p>` : !d.lies ? '<p>Aucun dossier d\'enregistrement n\'est choisi sur cet ordinateur. Va dans <b>Sociétés › Modifier › Dossiers</b> et clique « Choisir le dossier ».</p>'
-      : `${d.refuses ? `<div class="banner warn"><b>Accès aux dossiers à autoriser.</b> Clique sur « Autoriser » puis « Autoriser » dans la fenêtre de Chrome.<ul>${(d.details || []).map(x => '<li>' + esc(x) + '</li>').join('')}</ul><button class="btn sm" data-act="med-reautoriser">Autoriser l'accès</button></div>` : `<p class="muted small">${(d.details || []).map(esc).join(' · ')}</p>`}<p class="muted small">Le logiciel retrouve les fichiers d'après leur nom (« Société - AAAA-MM-JJ - Titre - Réseau »). Coche ceux de ce post : ils ne sont ni copiés ni modifiés.</p>
+    const corps = d.attente ? `<p>${esc(d.attente)}</p>` : `<div class="banner warn"><b>Le plus simple :</b> clique sur « Choisir le fichier vidéo… » en bas, sélectionne la vidéo (ou les images) dans l'Explorateur, c'est rattaché. Aucune autorisation à accorder.</div>${d.lies && !d.refuses ? `<p class="muted small">${(d.details || []).map(esc).join(' · ')}</p>` : ''}<p class="muted small">Ou coche ci-dessous des fichiers déjà trouvés dans tes dossiers, puis « Rattacher la sélection ».</p>
          <h3>Proposés pour « ${esc(p?.titre)} » (${a.length})</h3><ul class="dos">${a.map(ligne).join('') || '<li class="muted">Aucun fichier ne correspond au titre et à la date.</li>'}</ul>
          <h3>Autres fichiers (${d.files.length - a.length})</h3><ul class="dos">${b.map(ligne).join('') || '<li class="muted">—</li>'}</ul>`;
     m.innerHTML = `<div class="dialog wide"><header><h2>Média du post</h2>${d.attente ? '' : '<button class="btn ghost" data-act="med-close">✕</button>'}</header><div class="body">${corps}</div>
-      <footer><span class="muted small">${d.sel.size} fichier(s) choisi(s)</span>${d.attente ? '' : '<button class="btn ghost" data-act="med-choisir">Choisir le dossier des vidéos…</button>'}${d.attente ? '' : '<button class="btn" data-act="med-save">Rattacher</button>'}</footer></div>`;
+      <footer><span class="muted small">${d.sel.size} fichier(s) choisi(s)</span>${d.attente ? '' : '<button class="btn" data-act="med-fichiers">Choisir le fichier vidéo…</button>'}${d.attente ? '' : '<button class="btn ghost" data-act="med-save">Rattacher la sélection</button>'}</footer></div>`;
   }
   async function rattacher(p, s, sel, indexes = []) {
     const { secours, ...media } = await M.construireMedia(s, sel, indexes, p.titre);
+    for (const f of sel) { const x = indexes.find(i => i.name === f.nom); try { const file = x ? (x.file || await x.handle.getFile()) : await M.ouvrirFichier(s, f.nom); if (file) await M.garder(s, f.nom, file); } catch {} }
     await savePost(p.id, { media });
     if (secours) media.secours = secours;
     return media;

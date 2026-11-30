@@ -71,7 +71,24 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
   return r;
 }
 export const diag = { txt: '' };
+/* ---- copie locale des fichiers rattachés : lecture, téléchargement et ouverture ne demandent ensuite AUCUNE autorisation ---- */
+const cle = (sid, nom) => 'blob|' + sid + '|' + nom;
+export const garder = (societe, nom, file) => DB.setMeta(cle(societe.id, nom), file);
+export const gardee = (societe, nom) => DB.getMeta(cle(societe.id, nom), null).catch(() => null);
+export const oublierCopies = (societe, noms) => Promise.all((noms || []).map(n => DB.delMeta(cle(societe.id, n)).catch(() => {})));
+/** Fenêtre de choix de fichiers de Windows : un clic, aucune autorisation de dossier à accorder. */
+export async function choisir(societe) {
+  if (typeof window.showOpenFilePicker !== 'function') throw new Error('Utilise Chrome ou Edge sur ordinateur.');
+  const dos = (societe.dossiers || []).find(d => d.id === 'rec-C'); let start; try { start = dos && await FS.handleOf(societe.id, dos.id); } catch {}
+  const opts = { multiple: true, id: 'pr-media', types: [{ description: 'Vidéos et images', accept: { 'video/*': ['.mp4', '.mov', '.m4v', '.webm'], 'image/*': ['.jpg', '.jpeg', '.png', '.webp'] } }] };
+  if (start) opts.startIn = start;
+  let hs; try { hs = await window.showOpenFilePicker(opts); } catch (e) { if (e && e.name === 'TypeError' && start) { delete opts.startIn; hs = await window.showOpenFilePicker(opts); } else throw e; }
+  const out = [];
+  for (const h of hs) { const file = await h.getFile(); out.push({ name: file.name, path: file.name, kind: FS.kindOf(file.name), handle: { getFile: async () => file }, dossier: 'Choisi à la main', p: parseNom(file.name), file }); }
+  return out;
+}
 export async function ouvrirFichier(societe, nom, opts) {
+  const copie = await gardee(societe, nom); if (copie) return copie;
   const r = await indexer(societe, opts); const f = r.files.find(x => x.name === nom);
   if (!f) { diag.txt = '« ' + nom + ' » introuvable. ' + (r.details || []).join(' | ') + ' (' + r.files.length + ' fichier(s) vus)'; return null; }
   try { return await f.handle.getFile(); } catch (e) { diag.txt = 'Lecture impossible de « ' + nom + ' » : ' + (e && e.message || e); return null; }

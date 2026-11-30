@@ -75,6 +75,8 @@ export async function applyRemote(docs) {
 export async function getMeta(k, def = null) { const d = await open(); const x = await reqP(d.transaction('meta').objectStore('meta').get(k)); return x ? x.v : def; }
 export async function setMeta(k, v) { const d = await open(); return reqP(d.transaction('meta', 'readwrite').objectStore('meta').put({ k, v })); }
 
+export async function delMeta(k) { const d = await open(); return reqP(d.transaction('meta', 'readwrite').objectStore('meta').delete(k)); }
+
 /* ---- dossiers de cet ordinateur (FileSystemDirectoryHandle) ---- */
 export async function putHandle(key, handle) { const d = await open(); return reqP(d.transaction('handles', 'readwrite').objectStore('handles').put({ k: key, handle })); }
 export async function getHandle(key) { const d = await open(); const x = await reqP(d.transaction('handles').objectStore('handles').get(key)); return x ? x.handle : null; }
