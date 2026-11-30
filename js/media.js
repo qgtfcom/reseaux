@@ -70,9 +70,11 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
   if (!refuses) cache.set(societe.id, r);
   return r;
 }
+export const diag = { txt: '' };
 export async function ouvrirFichier(societe, nom, opts) {
   const r = await indexer(societe, opts); const f = r.files.find(x => x.name === nom);
-  return f ? f.handle.getFile() : null;
+  if (!f) { diag.txt = '« ' + nom + ' » introuvable. ' + (r.details || []).join(' | ') + ' (' + r.files.length + ' fichier(s) vus)'; return null; }
+  try { return await f.handle.getFile(); } catch (e) { diag.txt = 'Lecture impossible de « ' + nom + ' » : ' + (e && e.message || e); return null; }
 }
 
 /* ---------------- miniature et rattachement ---------------- */
@@ -105,9 +107,9 @@ export async function construireMedia(societe, sel, indexes = [], titre = '') {
 
 /* ---------------- affichage local (PC) ---------------- */
 const blobs = new Map();
-export async function urlLocale(societe, nom) {
+export async function urlLocale(societe, nom, opts) {
   const k = societe.id + '|' + nom; if (blobs.has(k)) return blobs.get(k);
-  const f = await ouvrirFichier(societe, nom).catch(() => null); if (!f) return null;
+  const f = await ouvrirFichier(societe, nom, opts).catch(e => { diag.txt = String(e && e.message || e); return null; }); if (!f) return null;
   const u = URL.createObjectURL(f); blobs.set(k, u); return u;
 }
 /** Remplace, dans la page, les aperçus (miniature) par les vrais fichiers quand ce PC y a accès. */

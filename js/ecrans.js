@@ -67,7 +67,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const m = p.media, f = m.fichiers, kind = m.kind || 'image', s = f.filter(x => x.role === 'story'), sl = f.filter(x => x.role === 'slide'), vi = f.filter(x => x.type === 'video');
     const cible = kind === 'video' ? [(vi[0] || f[0]).nom] : kind === 'carousel' ? sl.map(x => x.nom) : [(f.find(x => x.type === 'image' && x.role === 'principal') || f[0]).nom];
     const info = [vi.length ? (vi.length > 1 ? vi.length + ' vidéos' : '1 vidéo') : '', sl.length ? sl.length + ' images de carrousel' : '', s.length ? s.length + ' Stories' : ''].filter(Boolean).join(' · ');
-    return `<div class="media" data-lm="${esc(JSON.stringify({ s: p.entrepriseId, k: kind, n: cible }))}">${urlOk(m.poster) ? `<img src="${esc(m.poster)}" alt="${esc(p.titre)}">` : '<div class="wait"><strong>Aperçu indisponible</strong></div>'}</div><div class="carnote">${esc(info)} · fichiers sur le PC</div>`;
+    return `<div class="media" data-act="med-lire" data-lm="${esc(JSON.stringify({ s: p.entrepriseId, k: kind, n: cible }))}">${urlOk(m.poster) ? `<img src="${esc(m.poster)}" alt="${esc(p.titre)}">` : '<div class="wait"><strong>Aperçu indisponible</strong></div>'}</div><div class="carnote">${esc(info)} · fichiers sur le PC</div>`;
   }
   function media(p) {
     if (aMedia(p)) return mediaLocal(p);
@@ -397,15 +397,24 @@ ${briefs}`);
       }
       const u = [m.url, (m.slides || [])[0]].find(urlOk); if (u) window.open(u, '_blank', 'noopener');
     },
+    'med-lire': async t => {
+      const el = t.closest('[data-lm]'); if (!el || el.querySelector('video')) return; let d; try { d = JSON.parse(el.dataset.lm); } catch { return; }
+      const sc = soc(d.s), poster = el.querySelector('img')?.src || '';
+      const urls = (await Promise.all(d.n.map((n, i) => M.urlLocale(sc, n, i ? undefined : { geste: true, force: true })))).filter(Boolean);
+      if (urls.length !== d.n.length) return alert('Lecture impossible : ' + M.diag.txt);
+      if (d.k === 'video') { el.classList.add('v'); el.removeAttribute('data-act'); el.innerHTML = `<video src="${urls[0]}" controls playsinline autoplay ${poster ? `poster="${poster}"` : ''}></video>`; }
+      else if (d.k === 'carousel') { el.classList.add('car'); el.removeAttribute('data-act'); el.innerHTML = urls.map((u, i) => `<img src="${u}" alt="image ${i + 1}">`).join(''); }
+      else { el.removeAttribute('data-act'); el.innerHTML = `<img src="${urls[0]}" alt="">`; }
+    },
     'av-dl': async t => {
       const p = P(t.dataset.id), s = soc(p.entrepriseId), noms = [...new Set(M.fichiersPour(p.media, 'facebook').map(f => f.nom))]; let n = 0;   // une seule version : celle de Facebook
-      for (const nom of noms) { const u = await M.urlLocale(s, nom).catch(() => null); if (!u) continue; const a = document.createElement('a'); a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); n++; await new Promise(r => setTimeout(r, 300)); }
-      toast(n ? (n > 1 ? n + ' fichiers téléchargés' : 'Fichier téléchargé') + ' (version Facebook, dossier Téléchargements)' : 'Fichiers introuvables sur cet appareil : ouvre le logiciel sur le PC. Dossier : ' + (dossierDe(s) || 'voir Sociétés'), 6000);
+      for (const nom of noms) { const u = await M.urlLocale(s, nom, { geste: true, force: true }).catch(() => null); if (!u) continue; const a = document.createElement('a'); a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); n++; await new Promise(r => setTimeout(r, 300)); }
+      if (!n) alert('Téléchargement impossible : ' + M.diag.txt); toast(n ? (n > 1 ? n + ' fichiers téléchargés' : 'Fichier téléchargé') + ' (version Facebook, dossier Téléchargements)' : 'Fichiers introuvables sur cet appareil : ouvre le logiciel sur le PC. Dossier : ' + (dossierDe(s) || 'voir Sociétés'), 6000);
     },
     'av-ouvrir': async t => {
       const p = P(t.dataset.id), s = soc(p.entrepriseId), f = p.media?.fichiers || [], prem = f.find(x => x.type === 'video') || f.find(x => x.role !== 'story') || f[0];
-      const u = prem && await M.urlLocale(s, prem.nom).catch(() => null);
-      if (!u) return toast('Fichier introuvable sur cet appareil : ouvre le logiciel sur le PC. Dossier : ' + (dossierDe(s) || 'voir Sociétés'), 6000);
+      const u = prem && await M.urlLocale(s, prem.nom, { geste: true, force: true }).catch(() => null);
+      if (!u) { alert('Ouverture impossible : ' + M.diag.txt); return toast('Fichier introuvable sur cet appareil : ouvre le logiciel sur le PC. Dossier : ' + (dossierDe(s) || 'voir Sociétés'), 6000); }
       window.open(u, '_blank', 'noopener');
     },
     'av-chemin': async t => {
