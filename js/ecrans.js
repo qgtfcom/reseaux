@@ -432,6 +432,17 @@ ${briefs}`);
       try { const r = await M.indexer(s, { geste: true, force: true }); const prop = M.proposer(p, r.files).map(x => x.nom), deja = (p.media?.fichiers || []).map(x => x.nom);
         ui.med = { id: p.id, files: r.files, lies: r.lies, propose: prop, sel: new Set(deja.length ? deja : prop) }; ui.med.propose = [...new Set([...prop, ...deja])]; renderMed(); } catch (e) { toast('Dossier inaccessible : ' + e.message); }
     },
+    'med-choisir': async () => {
+      const d = ui.med; if (!d) return; const p = P(d.id), s = soc(p.entrepriseId);
+      try {
+        let dos = (s.dossiers || []).find(x => x.id === 'rec-C');
+        if (!dos) { await M.ensureDossiersLocaux(app); dos = { id: 'rec-C' }; }
+        const nom = await FS.link(s.id, dos.id); M.oublier(s.id);
+        const r = await M.indexer(s, { geste: true, force: true }); const prop = M.proposer(p, r.files).map(x => x.nom);
+        d.files = r.files; d.lies = r.lies; d.propose = prop; d.sel = new Set(prop); renderMed();
+        toast(`Dossier « ${nom} » choisi : ${r.files.length} fichier(s) trouvé(s), ${prop.length} pour ce post`, 6000);
+      } catch (e) { if (!(e && e.name === 'AbortError')) toast('Échec : ' + (e && e.message || e), 6000); }
+    },
     'med-toggle': t => { const d = ui.med; t.checked ? d.sel.add(t.dataset.nom) : d.sel.delete(t.dataset.nom); const n = $('#modal footer .muted'); if (n) n.textContent = d.sel.size + ' fichier(s) choisi(s)'; },
     'med-close': () => { ui.med = null; renderMed(); },
     'med-save': async () => {
@@ -475,7 +486,7 @@ ${briefs}`);
          <h3>Proposés pour « ${esc(p?.titre)} » (${a.length})</h3><ul class="dos">${a.map(ligne).join('') || '<li class="muted">Aucun fichier ne correspond au titre et à la date.</li>'}</ul>
          <h3>Autres fichiers (${d.files.length - a.length})</h3><ul class="dos">${b.map(ligne).join('') || '<li class="muted">—</li>'}</ul>`;
     m.innerHTML = `<div class="dialog wide"><header><h2>Média du post</h2>${d.attente ? '' : '<button class="btn ghost" data-act="med-close">✕</button>'}</header><div class="body">${corps}</div>
-      <footer><span class="muted small">${d.sel.size} fichier(s) choisi(s)</span>${d.attente ? '' : '<button class="btn" data-act="med-save">Rattacher</button>'}</footer></div>`;
+      <footer><span class="muted small">${d.sel.size} fichier(s) choisi(s)</span>${d.attente ? '' : '<button class="btn ghost" data-act="med-choisir">Choisir le dossier des vidéos…</button>'}${d.attente ? '' : '<button class="btn" data-act="med-save">Rattacher</button>'}</footer></div>`;
   }
   async function rattacher(p, s, sel) {
     const media = await M.construireMedia(s, sel);
