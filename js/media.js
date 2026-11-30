@@ -67,7 +67,7 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
     else details.push(x.txt);
   }
   const r = { files, lies, refuses, details };
-  if (!refuses) cache.set(societe.id, r);
+  cache.set(societe.id, r);   // toujours mémorisé : sinon un seul dossier refusé relance la lecture complète du disque (lent) à chaque affichage
   return r;
 }
 export const diag = { txt: '' };
