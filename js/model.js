@@ -36,14 +36,14 @@ export const DOSSIERS_DEFAUT = {
   'biz-3ccshop': [
     { role: 'sources', nom: 'Media 3CC.shop (pCloud)', indic: 'P:\\Dossier pro\\3CC.shop\\Media 3CC.shop' },
     { role: 'enregistrement', nom: 'QGTScom › Réseaux sociaux › 3CC Shop', indic: 'Disque G: (Google Drive pour ordinateur)' },
-    { role: 'enregistrement', nom: 'Vidéos prêtes à publier (pCloud)', indic: 'P:\\Dossier pro\\3CC.shop\\Vidéos prêtes à publier' },
+    { role: 'enregistrement', nom: 'Cet ordinateur › Réseaux › 3cc.shop', indic: 'Documents\\QG Tfcom\\Reseaux\\3cc.shop' },
     { role: 'musiques', nom: 'My Music (pCloud)', indic: 'Dossier Musiques fourni par le gérant' },
   ],
   'biz-solarbat': [
     { role: 'sources', nom: 'Media Solarbat (pCloud)', indic: 'P:\\Dossier pro\\SolarBat\\Media Solarbat' },
     { role: 'sources', nom: 'Chantier Films solaires (pCloud)', indic: 'P:\\Dossier pro\\SolarBat\\Chantier Films solaires' },
     { role: 'enregistrement', nom: 'QGTScom › Réseaux sociaux › SolarBat', indic: 'Disque G: (Google Drive pour ordinateur)' },
-    { role: 'enregistrement', nom: 'Vidéos prêtes à publier (pCloud)', indic: 'P:\\Dossier pro\\SolarBat\\Vidéos prêtes à publier' },
+    { role: 'enregistrement', nom: 'Cet ordinateur › Réseaux › Solar-Bat', indic: 'Documents\\QG Tfcom\\Reseaux\\Solar-Bat' },
     { role: 'musiques', nom: 'My Music (pCloud)', indic: 'Dossier Musiques fourni par le gérant' },
   ],
 };
