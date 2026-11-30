@@ -9,9 +9,10 @@ import { ic } from './icons.js';
 import * as Dictee from './dictee.js';
 import * as DicteeTous from './dictee-partout.js';
 import * as Sem from './semaine.js';
+import * as Zoom from './zoom.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.32';
+const VERSION = '1.3.33';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,6 +53,9 @@ const NAV = [
 /* thème clair / sombre et menu replié : mémorisés sur cet appareil */
 const theme = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('pr.theme', t); } catch {} const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#171411' : '#faf8f5'; }
+const zoomVal = () => { try { return Zoom.clean(localStorage.getItem('pr.zoom')); } catch { return 100; } };
+function zoomSet(z) { z = Zoom.clean(z); try { z === 100 ? localStorage.removeItem('pr.zoom') : localStorage.setItem('pr.zoom', String(z)); } catch {} render(); }
+const zoomer = sens => zoomSet(sens ? Zoom.pas(zoomVal(), sens) : 100);
 const collapsed = () => { try { return localStorage.getItem('pr.side') === '1'; } catch { return false; } };
 const FAB = { planning: ['ev-add', 'Événement', () => canEdit()], societes: ['soc-new', 'Société', () => isAdmin()] };
 
@@ -66,11 +70,11 @@ function shell(inner) {
   return `<div class="layout ${collapsed() ? 'collapsed' : ''}"><aside class="side"><div class="brand"><span class="logo-b">${ic('send', 18)}</span><span class="t">Pilote Réseaux</span></div><nav>${nav}</nav>
     <div class="sidefoot"><button class="nav" data-act="side-toggle" title="Replier le menu"><span class="ic">${ic('panel')}</span><span class="lb">Replier</span></button><div class="who">${user}</div></div></aside>
     <main class="main"><header class="top"><div class="statusbar">${net}${pend}${st.syncing ? '<span class="chip">Synchronisation…</span>' : (st.lastSync ? `<span class="chip">Synchro ${fmtTime(st.lastSync)}</span>` : '')}</div>
-    <div class="row"><button class="btn ghost iconbtn cloche ${app.semDue ? 'due' : ''}" data-act="sem-open" title="Sauvegarde de la semaine" aria-label="Sauvegarde de la semaine">${ic('bell')}${app.semDue ? '<span class="pastille"></span>' : ''}</button><button class="btn ghost iconbtn" data-act="theme" title="Mode clair / sombre" aria-label="Basculer clair / sombre">${ic(theme() === 'dark' ? 'sun' : 'moon')}</button>
+    <div class="row">${Zoom.controle(zoomVal())}<button class="btn ghost iconbtn cloche ${app.semDue ? 'due' : ''}" data-act="sem-open" title="Sauvegarde de la semaine" aria-label="Sauvegarde de la semaine">${ic('bell')}${app.semDue ? '<span class="pastille"></span>' : ''}</button><button class="btn ghost iconbtn" data-act="theme" title="Mode clair / sombre" aria-label="Basculer clair / sombre">${ic(theme() === 'dark' ? 'sun' : 'moon')}</button>
     <button class="btn ghost ${st.syncing ? 'loading' : ''}" data-act="sync">${ic('refresh', 18)}<span>Synchroniser</span></button></div></header>
     ${bandeauSemaine()}${bandeauArchive()}
     ${st.error ? `<div class="banner bad">${esc(st.error)} <span id="gbtn-inline"></span></div>` : ''}
-    <div class="content">${inner}</div>${fab}</main></div>`;
+    <div class="content"${Zoom.style(zoomVal())}>${inner}</div>${fab}</main></div>`;
 }
 
 function bandeauSemaine() {
@@ -425,6 +429,14 @@ async function viewFolder(did) {
 }
 
 Object.assign(A, E.actions);
+Object.assign(A, { 'zoom-in': () => zoomer(1), 'zoom-out': () => zoomer(-1), 'zoom-reset': () => zoomer(0) });
+document.addEventListener('wheel', e => { if (e.ctrlKey && e.target.closest?.('.content')) { e.preventDefault(); zoomer(e.deltaY < 0 ? 1 : -1); } }, { passive: false });
+document.addEventListener('keydown', e => {
+  if (e.altKey && !e.ctrlKey && /^[-+=0]$/.test(e.key) && !/input|textarea|select/i.test(e.target?.tagName || '')) { e.preventDefault(); zoomer(e.key === '0' ? 0 : e.key === '-' ? -1 : 1); }
+  if (e.target?.dataset?.zoomset && e.key === 'Enter') { e.preventDefault(); e.target.blur?.(); }
+});
+document.addEventListener('focusin', e => { if (e.target?.dataset?.zoomset) e.target.select?.(); });
+document.addEventListener('change', e => { if (e.target?.dataset?.zoomset) zoomSet(Zoom.lire(e.target.value)); });
 
 document.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'INPUT' && ['file', 'checkbox'].includes(t.type) || t.tagName === 'SELECT') return; const f = A[t.dataset.act]; if (f) { e.preventDefault(); f(t, e); } });
 document.addEventListener('change', e => { const t = e.target; if (t.matches('input[type=file][data-act], input[type=checkbox][data-act]')) A[t.dataset.act]?.(t, e); if (t.matches('select[data-chg]')) A[t.dataset.chg]?.(t, e); if (t.classList?.contains('a-all') && t.checked) $$('.a-soc', t.closest('tr')).forEach(c => c.checked = false); if (t.classList?.contains('a-soc') && t.checked) $('.a-all', t.closest('tr')).checked = false; });
