@@ -320,7 +320,10 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
         const d = { ...(it.data || it) }; delete d.id;
         const sid = app.societes.find(s => s.id === d.entrepriseId || norm(s.nom) === norm(d.entrepriseId) || norm(s.id) === norm(d.entrepriseId))?.id;
         if (!sid || !d.titre || !d.date) { ign++; continue; }
-        const id = it.id || uid('p'), ex = app.posts.find(x => x.id === id), { id: _i, ...old } = ex || {};
+        // une idée de la même société et du même jour est complétée (ses mots sont gardés), pas dupliquée
+        const idee = !app.posts.some(x => x.id === it.id) && app.posts.find(x => x.statut === 'idee' && x.entrepriseId === sid && x.date === d.date);
+        const id = idee ? idee.id : (it.id || uid('p')), ex = app.posts.find(x => x.id === id), { id: _i, ...old } = ex || {};
+        if (idee) { d.titre = old.titre || d.titre; d.consignes = old.consignes || d.consignes; delete d.statut; d.statut = 'a_creer'; }
         d.reseaux = (Array.isArray(d.reseaux) ? d.reseaux : []).map(x => String(x).toLowerCase()).filter(x => NETS[x]);
         await DB.saveDoc('posts', id, { ...old, ...d, entrepriseId: sid, statut: d.statut || old.statut || 'a_creer', majLe: new Date().toISOString() }); ok++;
       }
