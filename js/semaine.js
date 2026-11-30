@@ -72,38 +72,35 @@ async function parcourir(h) {
   return { fichiers: out, jours };
 }
 
-/** Repère, par société, les semaines qui ont des fichiers sur le PC. Doit être appelé depuis un clic (autorisations). */
+const avec = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r('delai'), ms))]);
+const accorde = async h => { try { return (await avec(h.queryPermission({ mode: 'readwrite' }), 5000)) === 'granted'; } catch { return false; } };
+
+/** Repère, par société, les semaines qui ont des fichiers sur le PC. Ne demande AUCUNE autorisation (rien ne peut rester bloqué) :
+ *  les dossiers à autoriser ou à choisir sont renvoyés dans `actions`, chacun avec son propre bouton. */
 export async function scanner(app, onEtape = () => {}) {
-  const items = [], problemes = [], cur = lundiCourant();
-  const lancees = [];
+  const items = [], problemes = [], actions = [], cur = lundiCourant();
   for (const s of app.societes) {
     const dp = dossierPC(s); if (!dp) continue;
-    const hPC = await FS.handleOf(s.id, dp.id);
-    const gs = [];
-    for (const d of dossiersG(s)) { const h = await FS.handleOf(s.id, d.id); if (h) gs.push({ d, h }); }
-    lancees.push({ s, hPC, gs });
-  }
-  // autorisations d'abord (elles exigent le geste de l'utilisateur)
-  await Promise.all(lancees.map(async x => {
-    if (x.hPC) { try { x.okPC = await FS.ensurePermission(x.hPC, true); } catch { x.okPC = false; } }
-    x.gOk = [];
-    for (const g of x.gs) { try { if (await FS.ensurePermission(g.h, true)) x.gOk.push(g); } catch {} }
-  }));
-  for (const x of lancees) {
-    const { s } = x;
-    if (!x.hPC) { problemes.push(`${s.nom} : dossier « Cet ordinateur » à choisir (Sociétés › Modifier › Dossiers).`); continue; }
-    if (!x.okPC) { problemes.push(`${s.nom} : accès au dossier de cet ordinateur refusé.`); continue; }
-    if (!x.gOk.length) { problemes.push(`${s.nom} : dossier Google Drive (G:) à choisir ou à autoriser (Sociétés › Modifier › Dossiers).`); continue; }
+    const hPC = await FS.handleOf(s.id, dp.id), gd = dossiersG(s);
+    let hG = null, ok = true;
+    if (!hPC) { actions.push({ sid: s.id, did: dp.id, nom: dp.nom, mode: 'choisir', soc: s.nom }); ok = false; }
+    else if (!(await accorde(hPC))) { actions.push({ sid: s.id, did: dp.id, nom: dp.nom, mode: 'autoriser', soc: s.nom }); ok = false; }
+    for (const d of gd) { const h = await FS.handleOf(s.id, d.id); if (h && !hG && await accorde(h)) hG = h; }
+    if (!hG && gd.length) {
+      const d = gd[0], h = await FS.handleOf(s.id, d.id);
+      actions.push({ sid: s.id, did: d.id, nom: d.nom, mode: h ? 'autoriser' : 'choisir', soc: s.nom }); ok = false;
+    } else if (!gd.length) { problemes.push(`${s.nom} : aucun dossier Google Drive (G:) dans Sociétés › Modifier › Dossiers.`); ok = false; }
+    if (!ok) continue;
     onEtape(`Lecture du dossier ${s.nom}…`);
-    const { fichiers, jours } = await parcourir(x.hPC);
+    const { fichiers, jours } = await avec(parcourir(hPC), 90000).then(r => { if (r === 'delai') throw new Error('lecture trop longue'); return r; });
     const par = new Map();
     for (const f of fichiers) { const l = lundiDe(f.date); if (!par.has(l)) par.set(l, []); par.get(l).push(f); }
-    const semaines = [...par.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([lundi, fl]) => ({
+    const semaines = [...par.entries()].sort((x, y) => y[0].localeCompare(x[0])).map(([lundi, fl]) => ({
       lundi, fichiers: fl, octets: fl.reduce((n, f) => n + f.file.size, 0), coche: lundi < cur,
     }));
-    if (semaines.length) items.push({ societe: s, hPC: x.hPC, hG: x.gOk[0].h, jours, semaines });
+    if (semaines.length) items.push({ societe: s, hPC, hG, jours, semaines });
   }
-  return { items, problemes };
+  return { items, problemes, actions };
 }
 
 function postsDeLaSemaine(app, societe, lundi, noms) {

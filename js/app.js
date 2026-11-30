@@ -11,7 +11,7 @@ import * as DicteeTous from './dictee-partout.js';
 import * as Sem from './semaine.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.31';
+const VERSION = '1.3.32';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -339,9 +339,18 @@ const A = {
   'sem-scan': async () => {
     const a = app.sem; if (!FS.supported()) return toast('Utilise Chrome ou Edge sur ordinateur.');
     a.etape = 'scan'; a.msg = 'Autorisations…'; renderSem();
-    try { const r = await Sem.scanner(app, m => { a.msg = m; renderSem(); }); a.items = r.items; a.problemes = r.problemes; a.etape = 'choix'; }
-    catch (e) { a.items = []; a.problemes = ['Lecture impossible : ' + (e.message || e)]; a.etape = 'choix'; }
+    try { const r = await Sem.scanner(app, m => { a.msg = m; renderSem(); }); a.items = r.items; a.problemes = r.problemes; a.actions = r.actions; a.etape = 'choix'; }
+    catch (e) { a.items = []; a.actions = []; a.problemes = ['Lecture impossible : ' + (e.message || e)]; a.etape = 'choix'; }
     renderSem();
+  },
+  'sem-perm': async t => {
+    const { s, d, mode } = t.dataset;
+    try {
+      let ok = false;
+      if (mode === 'autoriser') { const h = await FS.handleOf(s, d); if (h) ok = (await Promise.race([h.requestPermission({ mode: 'readwrite' }), new Promise(r => setTimeout(() => r('delai'), 10000))])) === 'granted'; }
+      if (!ok) await FS.link(s, d);
+    } catch (e) { if (e && e.name !== 'AbortError') alert('Impossible : ' + (e.message || e)); return; }
+    A['sem-scan']();
   },
   'sem-chk': t => { const [i, j] = t.dataset.k.split('.').map(Number); app.sem.items[i].semaines[j].coche = t.checked; renderSem(); },
   'sem-suppr': t => { app.sem.suppr = t.checked; renderSem(); },
@@ -375,9 +384,9 @@ function renderSem() {
   } else if (a.etape === 'scan') corps = `<p>Recherche des fichiers…</p><p class="muted">${esc(a.msg)}</p>`;
   else if (a.etape === 'choix') {
     const liste = a.items.map((it, i) => `<h3>${esc(it.societe.nom)}</h3><ul class="dos">${it.semaines.map((w, j) => `<li><label><input type="checkbox" data-act="sem-chk" data-k="${i}.${j}" ${w.coche ? 'checked' : ''}> <b>Semaine ${esc(Sem.libelleSemaine(w.lundi))}</b>${w.lundi >= Sem.lundiCourant() ? ' <span class="chip">en cours</span>' : ''}<span class="muted small"> · ${w.fichiers.length} fichier(s), ${Sem.mo(w.octets)}</span></label></li>`).join('')}</ul>`).join('');
-    const pb = a.problemes.map(x => `<div class="banner bad">${esc(x)}</div>`).join('');
-    corps = `${pb}${liste || (a.problemes.length ? '' : '<p>Aucun fichier à sauvegarder sur ce PC. 🎉</p>')}${a.items.length ? `<label class="chk"><input type="checkbox" data-act="sem-suppr" ${a.suppr ? 'checked' : ''}> Supprimer ces fichiers du PC une fois le ZIP vérifié</label><p class="muted small">Seuls les fichiers contenus dans le ZIP sont supprimés, après relecture du ZIP. Jamais tes photos sources, ni la musique.</p>` : ''}`;
-    pied = `<button class="btn ghost" data-act="sem-close">Fermer</button>${a.items.length ? `<button class="btn" data-act="sem-run" ${nb ? '' : 'disabled'}>Sauvegarder ${nb} fichier(s) · ${Sem.mo(oct)}</button>` : (a.problemes.length ? '<button class="btn" data-act="sem-scan">Réessayer</button>' : '<button class="btn" data-act="sem-rien">Rien à sauvegarder</button>')}`;
+    const pb = a.problemes.map(x => `<div class="banner bad">${esc(x)}</div>`).join('') + (a.actions || []).map(x => `<div class="banner warn"><b>${esc(x.soc)}</b> : ${x.mode === 'autoriser' ? 'autoriser' : 'choisir'} le dossier « ${esc(x.nom)} » <button class="btn sm" data-act="sem-perm" data-s="${esc(x.sid)}" data-d="${esc(x.did)}" data-mode="${x.mode}">${x.mode === 'autoriser' ? 'Autoriser' : 'Choisir'}</button></div>`).join('');
+    corps = `${pb}${liste || (a.problemes.length || (a.actions || []).length ? '' : '<p>Aucun fichier à sauvegarder sur ce PC. 🎉</p>')}${a.items.length ? `<label class="chk"><input type="checkbox" data-act="sem-suppr" ${a.suppr ? 'checked' : ''}> Supprimer ces fichiers du PC une fois le ZIP vérifié</label><p class="muted small">Seuls les fichiers contenus dans le ZIP sont supprimés, après relecture du ZIP. Jamais tes photos sources, ni la musique.</p>` : ''}`;
+    pied = `<button class="btn ghost" data-act="sem-close">Fermer</button>${a.items.length ? `<button class="btn" data-act="sem-run" ${nb ? '' : 'disabled'}>Sauvegarder ${nb} fichier(s) · ${Sem.mo(oct)}</button>` : ((a.problemes.length || (a.actions || []).length) ? '<button class="btn" data-act="sem-scan">Réessayer</button>' : '<button class="btn" data-act="sem-rien">Rien à sauvegarder</button>')}`;
   } else if (a.etape === 'run') corps = `<p>Sauvegarde en cours, ne ferme pas cette fenêtre…</p><p class="muted">${esc(a.msg)}</p>`;
   else { corps = `<ul class="dos">${a.rapport.map(r => `<li><div><b>${r.ok ? '✔' : '✖'} ${esc(r.lib)}</b><div class="${r.ok ? 'muted' : 'bad'} small">${esc(r.msg)}</div></div></li>`).join('')}</ul>`; pied = '<span></span><button class="btn" data-act="sem-close">Fermer</button>'; }
   m.innerHTML = `<div class="dialog"><header><h2>Sauvegarde de la semaine</h2>${a.etape !== 'run' ? '<button class="btn ghost" data-act="sem-close">✕</button>' : ''}</header><div class="body">${corps}</div><footer>${pied || '<span></span>'}</footer></div>`;
