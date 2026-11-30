@@ -142,6 +142,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     return `<div class="row between"><h1>Planning</h1>${filtreHtml()}</div>
       <div class="row between"><div class="row"><button class="btn ghost" data-act="pl-prev">←</button><button class="btn ghost" data-act="pl-today">Aujourd'hui</button><button class="btn ghost" data-act="pl-next">→</button></div>
       ${canEdit() ? `<button class="btn" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
+      ${canEdit() ? `<section class="card"><h2>Coller la réponse de Claude</h2><p class="muted small">Après « Générer ma semaine » et ton OK, copie la réponse de Claude (bouton Copier dans la conversation), colle-la ici, puis clique sur « Ajouter au planning ». Les posts apparaissent dans la semaine.</p><textarea id="coll" rows="4" placeholder="Colle ici la réponse de Claude"></textarea><div class="row"><button class="btn" data-act="pl-coller">${ic('check',16)} Ajouter au planning</button></div></section>` : ''}
       <div class="week">${jours}</div>
       <section class="card"><div class="row between"><h2>Temps forts</h2>${canEdit() ? '<button class="btn" data-act="ev-add">+ Ajouter un événement</button>' : ''}</div>
         <p class="eyebrow">Cette semaine</p><div class="evs">${evs.map(e => chipEv(e, true)).join('') || '<span class="muted small">Aucun temps fort cette semaine.</span>'}</div>
@@ -305,6 +306,25 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
     'pl-today': () => { ui.semaine = monday(new Date()); c.render(); },
     'pl-open': t => { ui.focus = t.dataset.id; ui.editing = null; c.go('avalider'); },
     'dictee': t => { const champ = $('#' + t.dataset.cible); if (champ) Dictee.basculer(t, champ, toast); },
+    'pl-coller': async () => {
+      const txt = ($('#coll')?.value || '').trim(); if (!txt) return toast('Colle d\'abord la réponse de Claude');
+      const cand = []; for (const m of txt.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) cand.push(m[1]);
+      const i = txt.indexOf('['), j = txt.lastIndexOf(']'); if (i >= 0 && j > i) cand.push(txt.slice(i, j + 1));
+      let liste = null; for (const c0 of cand) { try { const v = JSON.parse(c0); const l = Array.isArray(v) ? v : Array.isArray(v?.posts) ? v.posts : null; if (l && l.length) { liste = l; break; } } catch {} }
+      if (!liste) return toast('Je ne trouve pas de liste de posts dans ce texte. Colle la réponse complète de Claude, avec son bloc json.', 7000);
+      const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      let ok = 0, ign = 0;
+      for (const it of liste) {
+        const d = { ...(it.data || it) }; delete d.id;
+        const sid = app.societes.find(s => s.id === d.entrepriseId || norm(s.nom) === norm(d.entrepriseId) || norm(s.id) === norm(d.entrepriseId))?.id;
+        if (!sid || !d.titre || !d.date) { ign++; continue; }
+        const id = it.id || uid('p'), ex = app.posts.find(x => x.id === id), { id: _i, ...old } = ex || {};
+        d.reseaux = (Array.isArray(d.reseaux) ? d.reseaux : []).map(x => String(x).toLowerCase()).filter(x => NETS[x]);
+        await DB.saveDoc('posts', id, { ...old, ...d, entrepriseId: sid, statut: d.statut || old.statut || 'a_creer', majLe: new Date().toISOString() }); ok++;
+      }
+      await S.refreshPending(); await c.refresh(); S.sync().then(c.refresh);
+      toast(ok ? ok + ' post(s) ajouté(s) au planning' + (ign ? ' (' + ign + ' ignoré(s))' : '') : 'Aucun post valable dans ce texte', 6000);
+    },
     'pl-generer': async () => {
       const lundi = ui.semaine, a = iso(lundi), b = iso(addDays(lundi, 6));
       const cibles = ui.filtre !== 'all' && soc(ui.filtre) ? [soc(ui.filtre)] : app.societes;
@@ -322,7 +342,7 @@ Semaine du ${a} au ${b}. Propose-moi le planning de cette semaine pour : ${cible
 
 Règles : 2 publications par semaine et par société (en comptant ce qui est déjà prévu et mes idées en attente, que tu reprends en priorité). Appuie-toi sur les temps forts de la semaine quand c'est pertinent. Varie les sujets et les formats (visuel carrousel + Stories, vidéo). Donne-moi d'abord la liste proposée (date, heure, réseaux, titre, format, accroche) et attends mon OK avant de fabriquer.
 
-Une fois que j'ai validé : fabrique avec MES photos et vidéos sur MON PC (aucun faux avant/après présenté comme un vrai chantier ; à défaut, média clairement graphique). Rythme : visuels le lundi et le mardi, vidéos le mercredi ou le jeudi. Lis d'abord Documents\\QG Tfcom\\Reseaux\\recettes\\README.md. Pour chaque post : texte par réseau + hashtags, média rangé au bon nom dans Documents\\QG Tfcom\\Reseaux\\<société> (vidéos aussi dans P:\\Dossier pro\\<société>\\Vidéos prêtes à publier), recette enregistrée, puis donne-moi le fichier posts.json à importer (les posts doivent arriver en « À valider »).
+Une fois que j'ai validé : fabrique avec MES photos et vidéos sur MON PC (aucun faux avant/après présenté comme un vrai chantier ; à défaut, média clairement graphique). Rythme : visuels le lundi et le mardi, vidéos le mercredi ou le jeudi. Lis d'abord Documents\\QG Tfcom\\Reseaux\\recettes\\README.md. Pour chaque post : texte par réseau + hashtags, média rangé au bon nom dans Documents\\QG Tfcom\\Reseaux\\<société> (vidéos aussi dans P:\\Dossier pro\\<société>\\Vidéos prêtes à publier), recette enregistrée, puis termine TA RÉPONSE par un bloc de code \`\`\`json qui contient un tableau avec un objet par post (je le copie-colle tel quel dans Pilote Réseaux, cadre « Coller la réponse de Claude » du Planning). Champs : entrepriseId (${cibles.map(s => '« ' + s.id + ' » pour ' + s.nom).join(', ')}), titre, date (AAAA-MM-JJ), heure (HH:MM), reseaux (liste parmi facebook, instagram, tiktok, linkedin, uniquement les réseaux où j'ai un compte), type (« video » ou « carousel »), consignes, script, textes (un texte par réseau), hashtags, statut (« a_creer » tant que le média n'est pas fabriqué, « a_valider » quand il l'est). DÈS QUE JE TE DIS OK AU PLANNING, donne-moi tout de suite ce bloc avec les posts en « a_creer » pour que je les voie dans mon planning, puis fabrique-les.
 
 TEMPS FORTS DE LA SEMAINE :
 ${evs}
