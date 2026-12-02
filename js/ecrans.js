@@ -340,8 +340,8 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
       const textes = {}; if (texte) reseaux.forEach(n => { textes[n] = texte; });
       await DB.saveDoc('posts', uid('p'), { entrepriseId: sid, titre, date: g('date'), heure: g('heure') || sc?.heure || '10:00', reseaux, type: g('type'), consignes: det, textes, hashtags: '', script: '', source: 'ajout-planning', statut: 'a_creer', majLe: new Date().toISOString() });
       if (ui.filtre !== 'all' && ui.filtre !== sid) ui.filtre = 'all';
-      const d = new Date(g('date') + 'T12:00'); ui.semaine = monday(d);
-      ui.pm = null; renderPm(); await S.refreshPending(); await c.refresh(); toast('Ajouté au planning : ' + fmtJour(g('date')), 6000); S.sync().then(c.refresh);
+      const jour = g('date'), d = new Date(jour + 'T12:00'); ui.semaine = monday(d);
+      ui.pm = null; renderPm(); await S.refreshPending(); await c.refresh(); toast('Ajouté au planning : ' + fmtJour(jour), 6000); S.sync().then(c.refresh);
     },
     'pl-coller': async () => {
       const txt = ($('#coll')?.value || '').trim(); if (!txt) return toast('Colle d\'abord la réponse de Claude');
