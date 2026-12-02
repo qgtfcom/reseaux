@@ -397,10 +397,11 @@ ${briefs}`);
       const p = P(t.dataset.id), m = p.media || {};
       if (aMedia(p)) {
         const s = soc(p.entrepriseId), liste = M.fichiersPour(m, t.dataset.n); let n = 0;
-        for (const f of liste) { const u = await M.urlLocale(s, f.nom).catch(() => null); if (!u) continue; const a = document.createElement('a'); a.href = u; a.download = f.nom; document.body.appendChild(a); a.click(); a.remove(); n++; await new Promise(r => setTimeout(r, 300)); }
-        return toast(n ? n + ' fichier(s) téléchargé(s)' : 'Fichier introuvable sur cet appareil : ouvre le logiciel sur le PC (' + (liste[0]?.nom || 'média') + ')', 5000);
+        for (const f of liste) { const u = await M.urlLocale(s, f.nom, { geste: true, force: true }).catch(() => null); if (!u) continue; const a = document.createElement('a'); a.href = u; a.download = f.nom; document.body.appendChild(a); a.click(); a.remove(); n++; await new Promise(r => setTimeout(r, 300)); }
+        return toast(n ? n + ' fichier(s) téléchargé(s)' : 'Fichier introuvable : ' + (M.diag.txt || ('ouvre le logiciel sur le PC (' + (liste[0]?.nom || 'média') + ')')), 9000);
       }
-      const u = [m.url, (m.slides || [])[0]].find(urlOk); if (u) window.open(u, '_blank', 'noopener');
+      const u = [m.url, (m.slides || [])[0]].find(urlOk); if (u) return void window.open(u, '_blank', 'noopener');
+      toast('Aucun média rattaché à ce post : va dans « À valider » et clique sur « Rattacher automatiquement les médias » (ou « Rattacher un média »).', 7000);
     },
     'med-lire': async t => {
       const el = t.closest('[data-lm]'); if (!el || el.querySelector('video')) return; let d; try { d = JSON.parse(el.dataset.lm); } catch { return; }
