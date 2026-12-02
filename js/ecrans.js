@@ -13,7 +13,7 @@ const QUICK = ['Plus court', 'Plus percutant', 'Plus pro', 'Ajouter la promo', "
 
 export function createEcrans(c) {
   const { app, esc, toast, copy, canEdit, S, $, $$ } = c;
-  const ui = app.ui = { filtre: 'all', statut: 'a_valider', capNet: {}, editing: null, focus: null, semaine: monday(new Date()), ev: null };
+  const ui = app.ui = { filtre: 'all', statut: 'a_valider', capNet: {}, editing: null, focus: null, semaine: monday(new Date()), ev: null, pm: null };
 
   const soc = id => app.societes.find(s => s.id === id);
   const fmtJour = d => d ? new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
@@ -134,7 +134,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const evs = eventsIn(a, b, app.events || [], ui.filtre);
     const jours = JOURS.map((j, i) => {
       const d = addDays(lundi, i), k = iso(d), ps = base.filter(p => p.date === k).sort(tri), es = evs.filter(e => e.date <= k && (e.fin || e.date) >= k);
-      return `<div class="day ${k === aujourdhui ? 'today' : ''}"><header><b>${j}</b><span class="muted small">${esc(fmtCourt(d))}</span></header>
+      return `<div class="day ${k === aujourdhui ? 'today' : ''}"><header><b>${j}</b><span class="muted small">${esc(fmtCourt(d))}</span>${canEdit() ? `<button class="btn sm ghost" data-act="pl-add" data-date="${k}" aria-label="Ajouter un post le ${esc(fmtCourt(d))}" title="Ajouter un post ou une idée ce jour-là">${ic('plus',14)}</button>` : ''}</header>
         ${es.map(e => chipEv(e, false)).join('')}
         ${ps.map(p => `<button class="postchip" style="--c:${esc(soc(p.entrepriseId)?.couleur || '#999')}" data-act="pl-open" data-id="${esc(p.id)}"><span class="t">${esc(p.titre)}</span><span class="muted small">${esc(p.heure || '')} · ${esc(soc(p.entrepriseId)?.nom)}</span>${pill(p)}${reseaux(p)}</button>`).join('') || '<span class="muted small">—</span>'}</div>`;
     }).join('');
@@ -143,7 +143,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const auj = new Date();
     return `<div class="row between"><h1>Planning</h1>${filtreHtml()}</div>
       <div class="row between"><div class="row"><button class="btn ghost" data-act="pl-prev">←</button><button class="btn ghost" data-act="pl-today">Aujourd'hui</button><button class="btn ghost" data-act="pl-next">→</button></div>
-      ${canEdit() ? `<button class="btn" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
+      ${canEdit() ? `<button class="btn" data-act="pl-add" data-date="">${ic('plus',16)} Ajouter un post ou une idée</button><button class="btn ghost" data-act="pl-generer">${ic('send',16)} Générer ma semaine avec Claude</button>` : ''}<b>Semaine du ${esc(fmtCourt(lundi))} au ${esc(fmtCourt(addDays(lundi, 6)))}</b><span class="muted small">${Object.entries(bilan).map(([k, v]) => v + ' ' + (STATUTS[k] || k).toLowerCase()).join(' · ') || 'Aucun post cette semaine'}</span></div>
       ${canEdit() ? `<section class="card"><h2>Coller la réponse de Claude</h2><p class="muted small">Après « Générer ma semaine » et ton OK, copie la réponse de Claude (bouton Copier dans la conversation), colle-la ici, puis clique sur « Ajouter au planning ». Les posts apparaissent dans la semaine.</p><textarea id="coll" rows="4" placeholder="Colle ici la réponse de Claude"></textarea><div class="row"><button class="btn" data-act="pl-coller">${ic('check',16)} Ajouter au planning</button></div></section>` : ''}
       <div class="week">${jours}</div>
       <section class="card"><div class="row between"><h2>Temps forts</h2>${canEdit() ? '<button class="btn" data-act="ev-add">+ Ajouter un événement</button>' : ''}</div>
@@ -166,6 +166,23 @@ POSTS À PRÉPARER :${corps}${briefs}`;
       <div class="row"><button class="btn" data-act="idee-copy">${ic('send',16)} Copier les idées pour Claude</button></div>
       <p class="muted small">Colle ce message dans la conversation Claude de fabrication (reliée à ton PC) : Claude crée les textes, les visuels et les vidéos, et les posts arrivent dans « À valider ».</p>` : '<p class="muted small">Aucune idée en attente.</p>';
     return `<section class="card"><h2>Idées de la semaine</h2><p class="muted small">Note ici ce que tu veux comme publications. Les visuels sont construits le lundi et le mardi, les vidéos le mercredi ou le jeudi.</p>${form}<h3>Idées en attente (${l.length})</h3>${liste}</section>`;
+  }
+  /** Fenêtre « Ajouter un post ou une idée » : le post arrive directement dans le planning, au jour choisi. */
+  function renderPm() {
+    const e = ui.pm; let m = $('#modal'); if (!e) { m?.remove(); return; }
+    if (!m) { m = document.createElement('div'); m.id = 'modal'; document.body.appendChild(m); }
+    const sc = soc(e.entrepriseId) || app.societes[0], nets = (sc?.reseaux || []).filter(n => NETS[n]);
+    m.innerHTML = `<div class="dialog"><header><h2>Ajouter au planning</h2><button class="btn ghost" data-act="pm-close">✕</button></header>
+      <form class="body" onsubmit="return false">
+      <div class="two"><label>Société<select id="pm-biz" data-chg="pm-biz">${app.societes.map(s => `<option value="${esc(s.id)}" ${s.id === sc?.id ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>
+      <label>Type<select id="pm-type"><option value="">Je ne sais pas encore</option><option value="video" ${e.type === 'video' ? 'selected' : ''}>Vidéo</option><option value="carousel" ${e.type === 'carousel' ? 'selected' : ''}>Visuel (carrousel + Stories)</option></select></label></div>
+      <div class="two"><label>Jour<input type="date" id="pm-date" value="${esc(e.date)}"></label><label>Heure<input type="time" id="pm-heure" value="${esc(e.heure || sc?.heure || '10:00')}"></label></div>
+      <p class="eyebrow">Réseaux</p><div class="row">${nets.map(n => `<label class="chk"><input type="checkbox" class="pm-net" value="${n}" ${(e.reseaux || nets).includes(n) ? 'checked' : ''}> ${esc(NETS[n].l)}</label>`).join('') || '<span class="muted small">Aucun réseau configuré pour cette société.</span>'}</div>
+      <label>Titre court<div class="voix"><input id="pm-titre" value="${esc(e.titre || '')}" placeholder="Ex. Film solaire : la salle de réunion enfin supportable">${micro('pm-titre')}</div></label>
+      <label>Mon texte à coller (facultatif : le post tel que tu veux le publier)<div class="voix"><textarea id="pm-texte" rows="5" placeholder="Colle ici le texte du post. Il sera mis tel quel pour chaque réseau coché (hashtags compris).">${esc(e.texte || '')}</textarea>${micro('pm-texte')}</div></label>
+      <label>Mon idée / ce que Claude doit faire (facultatif)<div class="voix"><textarea id="pm-det" rows="3" placeholder="Ce que tu veux voir, ton, plans, photos à utiliser… Si tu n'as pas mis de texte, Claude l'écrit.">${esc(e.consignes || '')}</textarea>${micro('pm-det')}</div></label>
+      <p class="muted small">Le post apparaît tout de suite dans le planning, au jour choisi, en « En production ». Tu le retrouves dans « À valider » avec le bouton « Fabriquer » pour que Claude fasse le visuel ou la vidéo, ou tu y rattaches ton propre média.</p></form>
+      <footer><span></span><button class="btn" data-act="pm-save">Ajouter au planning</button></footer></div>`;
   }
   function renderEv() {
     const e = ui.ev; let m = $('#modal'); if (!e) { m?.remove(); return; }
@@ -309,6 +326,23 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
     'pl-today': () => { ui.semaine = monday(new Date()); c.render(); },
     'pl-open': t => { ui.focus = t.dataset.id; ui.editing = null; c.go('avalider'); },
     'dictee': t => { const champ = $('#' + t.dataset.cible); if (champ) Dictee.basculer(t, champ, toast); },
+    'pl-add': t => { const auj = iso(new Date()), a = iso(ui.semaine), b = iso(addDays(ui.semaine, 6)), d = t.dataset.date || (auj >= a && auj <= b ? auj : a); const sid = ui.filtre !== 'all' && soc(ui.filtre) ? ui.filtre : app.societes[0]?.id; ui.ev = null; ui.pm = { entrepriseId: sid, date: d, type: '', titre: '', texte: '', consignes: '' }; renderPm(); },
+    'pm-biz': t => { const g = k => ($('#pm-' + k)?.value || ''); ui.pm = { ...ui.pm, entrepriseId: t.value, date: g('date'), heure: '', type: g('type'), titre: g('titre'), texte: g('texte'), consignes: g('det'), reseaux: null }; renderPm(); },
+    'pm-close': () => { ui.pm = null; renderPm(); },
+    'pm-save': async () => {
+      await Dictee.arreter();
+      const g = k => ($('#pm-' + k)?.value || '').trim(), sid = g('biz'), sc = soc(sid);
+      const reseaux = $$('.pm-net').filter(x => x.checked).map(x => x.value);
+      let titre = g('titre'); const texte = g('texte'), det = g('det');
+      if (!titre) titre = (texte || det).split(/[.!?\n]/)[0].trim().slice(0, 80);
+      if (!titre || !g('date')) return toast('Écris au moins un titre, un texte ou une idée, et le jour');
+      if (!reseaux.length) return toast('Coche au moins un réseau');
+      const textes = {}; if (texte) reseaux.forEach(n => { textes[n] = texte; });
+      await DB.saveDoc('posts', uid('p'), { entrepriseId: sid, titre, date: g('date'), heure: g('heure') || sc?.heure || '10:00', reseaux, type: g('type'), consignes: det, textes, hashtags: '', script: '', source: 'ajout-planning', statut: 'a_creer', majLe: new Date().toISOString() });
+      if (ui.filtre !== 'all' && ui.filtre !== sid) ui.filtre = 'all';
+      const d = new Date(g('date') + 'T12:00'); ui.semaine = monday(d);
+      ui.pm = null; renderPm(); await S.refreshPending(); await c.refresh(); toast('Ajouté au planning : ' + fmtJour(g('date')), 6000); S.sync().then(c.refresh);
+    },
     'pl-coller': async () => {
       const txt = ($('#coll')?.value || '').trim(); if (!txt) return toast('Colle d\'abord la réponse de Claude');
       const cand = []; for (const m of txt.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) cand.push(m[1]);
@@ -376,7 +410,7 @@ ${briefs}`);
       await copy(`IDÉES DE LA SEMAINE (Pilote Réseaux)\nFabrique ces publications avec MES photos et vidéos sur MON PC (aucun dessin, aucun média inventé présenté comme réel). Rythme : visuels (carrousel + Stories) le lundi et le mardi, vidéos le mercredi ou le jeudi. Pour chacune : écris le texte par réseau et les hashtags, fabrique le média, range les fichiers au bon nom dans Documents\\QG Tfcom\\Reseaux\\<société> (et les vidéos dans P:\\Dossier pro\\<société>\\Vidéos prêtes à publier), enregistre la recette dans Reseaux\\recettes, puis donne-moi le fichier posts.json à importer (les posts doivent arriver en « À valider »). Lis d'abord Reseaux\\recettes\\README.md.\n\n${parSoc}\n\nRègles de chaque société : Solar-Bat = vouvoiement, noir et jaune, jamais de marque ni de ville précise ; 3CC = tutoiement, orange.`);
       toast('Idées copiées : colle-les dans la conversation Claude de fabrication.', 7000);
     },
-    'ev-add': () => { ui.ev = { id: '', nom: '', date: iso(ui.semaine), fin: '', entrepriseId: ui.filtre, note: '' }; renderEv(); },
+    'ev-add': () => { ui.pm = null; ui.ev = { id: '', nom: '', date: iso(ui.semaine), fin: '', entrepriseId: ui.filtre, note: '' }; renderEv(); },
     'ev-edit': t => { const e = (app.events || []).find(x => x.id === t.dataset.id); if (!e) return; ui.ev = { fin: '', note: '', ...e }; renderEv(); },
     'ev-close': () => { ui.ev = null; renderEv(); },
     'ev-save': async () => {
