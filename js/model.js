@@ -10,6 +10,13 @@ export const NETS = {
 };
 export const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 export const STATUTS = { idee: 'Idée', a_creer: 'En production', a_valider: 'À valider', a_refaire: 'À refaire', pret: 'Validé', programme: 'Programmé', publie: 'Publié' };
+/** Metricool (plan gratuit : une marque par compte Metricool). Adresse de la planification de chaque société ; modifiable dans Sociétés › Réseaux. */
+export const METRICOOL_DEFAUT = {
+  'biz-solarbat': 'https://app.metricool.com/planner?blogId=8142474&userId=6405754',
+  'biz-3ccshop': 'https://app.metricool.com/planner?blogId=8513704&userId=6727045',
+};
+export const metricoolUrl = s => (s && ((s.liensReseaux || {}).metricool || METRICOOL_DEFAUT[s.id])) || '';
+
 export const ROLES_DOSSIER = { sources: 'Photos / vidéos SOURCES', enregistrement: "ENREGISTREMENT des fichiers produits", musiques: 'MUSIQUES', archives: 'ARCHIVES (ZIP mensuels des posts publiés)' };
 export const POLICES = ['Montserrat', 'Poppins', 'Bebas Neue', 'Oswald', 'Anton', 'Inter', 'Roboto', 'Lato', 'Playfair Display', 'Bricolage Grotesque', 'Arial', 'Georgia'];
 

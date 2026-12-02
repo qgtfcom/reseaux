@@ -12,7 +12,7 @@ import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.33';
+const VERSION = '1.3.34';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,7 +142,7 @@ function wizBody() {
     ${d.logo ? `<div class="logoprev" style="background:${esc(d.couleur || '#222')}"><img src="${esc(d.logo)}" alt="logo"></div><button type="button" class="btn ghost" data-act="logo-del">Retirer le logo</button>` : '<p class="muted small">Sans logo, les initiales de la société seront utilisées.</p>'}`;
   if (s === 1) return `<p class="muted">Coche les réseaux utilisés et colle l'adresse de chaque page.</p>` + Object.entries(NETS).map(([k, n]) =>
     `<div class="netrow"><label class="chk"><input type="checkbox" name="net-${k}" ${d.reseaux.includes(k) ? 'checked' : ''}> <b style="color:${n.c}">${n.l}</b></label><input name="lien-${k}" placeholder="Adresse de la page ou du compte" value="${esc(d.liensReseaux?.[k] || '')}"></div>`).join('')
-    + f('Site internet', 'lien-site', d.liensReseaux?.site || '');
+    + f('Site internet', 'lien-site', d.liensReseaux?.site || '') + f('Planification Metricool (adresse)', 'lien-metricool', d.liensReseaux?.metricool || '', 'placeholder="Laisser vide pour l\'adresse par défaut"');
   if (s === 2) return `${f('Zone géographique', 'zone', d.zone, 'placeholder="Ex. Grand Est (Vosges, Alsace)"')}${ta('Cible', 'cible', d.cible, 'Qui veux-tu toucher ?', 3)}${ta('Ton et style (tutoiement / vouvoiement…)', 'ton', d.ton, 'Ex. Expert, rassurant, vouvoiement', 3)}`;
   if (s === 3) return `${ta('Offres et actualités à mettre en avant', 'offres', d.offres, '', 4)}${ta('Sujets à éviter', 'eviter', d.eviter, 'Ex. ne jamais citer les marques', 3)}${ta('Consignes permanentes (piliers de contenu, style visuel, appel à l\'action…)', 'consignes', d.consignes, '', 10)}`;
   if (s === 4) return `<div class="days">${JOURS.map((j, i) => `<label class="chk day"><input type="checkbox" name="jour-${i}" ${d.jours.includes(i) ? 'checked' : ''}> ${j}</label>`).join('')}</div>
@@ -176,7 +176,7 @@ function wizRegles() {
 function collectStep() {
   const m = $('#modal'); if (!m) return; const d = app.wiz.data, s = app.wiz.step, g = n => m.querySelector(`[name="${n}"]`)?.value ?? '';
   if (s === 0) Object.assign(d, { nom: g('nom').trim(), domaine: g('domaine'), couleur: g('couleur'), couleur2: g('couleur2'), police: g('police'), policeTexte: g('policeTexte') });
-  if (s === 1) { d.reseaux = Object.keys(NETS).filter(k => m.querySelector(`[name="net-${k}"]`)?.checked); d.liensReseaux = {}; [...Object.keys(NETS), 'site'].forEach(k => { const v = g('lien-' + k).trim(); if (v) d.liensReseaux[k] = v; }); }
+  if (s === 1) { d.reseaux = Object.keys(NETS).filter(k => m.querySelector(`[name="net-${k}"]`)?.checked); d.liensReseaux = {}; [...Object.keys(NETS), 'site', 'metricool'].forEach(k => { const v = g('lien-' + k).trim(); if (v) d.liensReseaux[k] = v; }); }
   if (s === 2) Object.assign(d, { zone: g('zone'), cible: g('cible'), ton: g('ton') });
   if (s === 3) Object.assign(d, { offres: g('offres'), eviter: g('eviter'), consignes: g('consignes') });
   if (s === 4) { d.jours = JOURS.map((_, i) => i).filter(i => m.querySelector(`[name="jour-${i}"]`)?.checked); d.heure = g('heure') || '10:00'; d.postsParSemaine = Math.max(1, Number(g('postsParSemaine')) || 2); d.veilleMots = g('veille').split('\n').map(x => x.trim()).filter(Boolean); }

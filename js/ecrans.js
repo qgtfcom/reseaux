@@ -1,7 +1,7 @@
 // Écrans de la séance 2 : À valider, Planning (avec temps forts) et Publier (avec WhatsApp).
 import * as DB from './db.js';
 import * as IA from './ia.js';
-import { NETS, STATUTS, JOURS, uid } from './model.js';
+import { NETS, STATUTS, JOURS, uid, metricoolUrl } from './model.js';
 import { iso, addDays, monday, eventsIn } from './events.js';
 import * as FS from './fs.js';
 import * as M from './media.js';
@@ -184,13 +184,14 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const id = esc(p.id), faits = p.faits || {}, m = p.media || {}, u = aMedia(p) || [m.url, (m.slides || [])[0]].find(urlOk);
     const lignes = netsDe(p).filter(n => n !== 'whatsapp').map(n => `<div class="pubnet"><span class="net" style="--n:${NETS[n].c}">${NETS[n].l}</span>
       <button class="btn sm ghost" data-act="pub-copy" data-id="${id}" data-n="${n}">Copier le texte</button>${u ? `<button class="btn sm ghost" data-act="pub-dl" data-id="${id}" data-n="${n}">Télécharger le visuel</button>` : ''}
-      <button class="btn sm" data-act="pub-open" data-id="${id}" data-n="${n}">Publier sur ${esc(NETS[n].l)} ↗</button>
+      ${metricoolUrl(s) && ['facebook', 'instagram', 'tiktok'].includes(n) ? `<button class="btn sm" data-act="pub-metri" data-id="${id}" data-n="${n}">Programmer dans Metricool ↗</button>` : ''}<button class="btn sm ${metricoolUrl(s) && ['facebook', 'instagram', 'tiktok'].includes(n) ? 'ghost' : ''}" data-act="pub-open" data-id="${id}" data-n="${n}">Publier sur ${esc(NETS[n].l)} ↗</button>
       ${canEdit() ? `<label class="chk"><input type="checkbox" data-act="pub-fait" data-id="${id}" data-n="${n}" ${faits[n] ? 'checked' : ''}> Fait</label>` : ''}</div>`).join('');
     const stories = (m.fichiers || []).some(x => x.role === 'story') ? `<div class="pubnet"><span class="net" style="--n:#666">Stories</span><button class="btn sm ghost" data-act="pub-dl" data-id="${id}" data-n="story">Télécharger les Stories</button></div>` : '';
     const wa = netsDe(p).includes('whatsapp') ? `<div class="pubnet"><span class="net" style="--n:${NETS.whatsapp.c}">WhatsApp</span>
       ${(s.contacts || []).length ? `<select id="wa-${id}">${s.contacts.map(k => `<option value="${esc(k.id)}">${esc(k.nom)}${k.type === 'groupe' ? ' (groupe)' : ''}</option>`).join('')}</select><button class="btn sm" data-act="pub-wa" data-id="${id}">Envoyer sur WhatsApp ↗</button>` : '<span class="muted small">Aucun contact : ajoute-en dans Sociétés › Modifier › Règles &amp; contacts.</span>'}
       ${canEdit() ? `<label class="chk"><input type="checkbox" data-act="pub-fait" data-id="${id}" data-n="whatsapp" ${faits.whatsapp ? 'checked' : ''}> Fait</label>` : ''}</div>` : '';
-    return `<div class="pubpost"><div class="row between"><div><b>${esc(p.titre)}</b><div class="muted small">${esc(fmtJour(p.date))} à ${esc(p.heure || '?')}</div></div>${pill(p)}</div>${lignes}${stories}${wa}</div>`;
+    const prog = !canEdit() ? '' : `<div class="row" style="margin:8px 0;align-items:end"><label>Jour<input type="date" id="pd-${id}" value="${esc(p.date || '')}"></label><label>Heure de diffusion<input type="time" id="ph-${id}" value="${esc(p.heure || s.heure || '10:00')}"></label><button class="btn sm ghost" data-act="pub-heure" data-id="${id}">Enregistrer l'heure</button>${p.statut === 'programme' ? `<button class="btn sm ghost" data-act="pub-deprog" data-id="${id}">Annuler « Programmé »</button>` : `<button class="btn sm ok" data-act="pub-prog" data-id="${id}">${ic('check',14)} Marquer programmé</button>`}</div>`;
+    return `<div class="pubpost"><div class="row between"><div><b>${esc(p.titre)}</b><div class="muted small">${esc(fmtJour(p.date))} à ${esc(p.heure || '?')}${p.statut === 'programme' ? ' · programmé dans Metricool' : ''}</div></div>${pill(p)}</div>${prog}${lignes}${stories}${wa}</div>`;
   }
   function viewPublier() {
     const base = visibles().filter(p => ['pret', 'programme'].includes(p.statut)).sort(tri);
@@ -201,7 +202,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
         ${modeles.length ? `<details><summary class="muted small">Messages WhatsApp Business de la société</summary><div class="row">${modeles.map(([l, t], i) => `<button class="btn sm ghost" data-act="pub-modele" data-s="${esc(s.id)}" data-i="${i}">Copier : ${l}</button>`).join('')}</div></details>` : ''}</section>`;
     }).join('');
     return `<div class="row between"><h1>Publier</h1>${filtreHtml()}</div>
-      <p class="muted">Ici : les posts <b>validés</b>. Pour chaque réseau : copie le texte, télécharge le visuel, ouvre la page de publication, puis coche « Fait ». Quand tous les réseaux sont faits, le post passe en « Publié ».</p>
+      <p class="muted">Ici : les posts <b>validés</b>. Pour chaque réseau : règle le jour et l'heure de diffusion, clique « Programmer dans Metricool » (texte copié, planification ouverte), ajoute le visuel, programme, puis « Marquer programmé ». Après la diffusion, coche « Fait » sur chaque réseau. Quand tous les réseaux sont faits, le post passe en « Publié ».</p>
       ${blocs || '<section class="card"><p>Aucun post validé à publier. Valide-en dans « À valider ».</p></section>'}`;
   }
 
@@ -388,6 +389,10 @@ ${briefs}`);
     /* publier */
     'pub-copy': t => copy(legende(P(t.dataset.id), t.dataset.n)),
     'pub-open': async t => { const n = t.dataset.n; await copy(legende(P(t.dataset.id), n)); window.open(NETS[n].publier, '_blank', 'noopener'); toast('Texte copié : colle-le dans la page qui s\'ouvre'); },
+    'pub-metri': async t => { const p = P(t.dataset.id), s = soc(p.entrepriseId); await copy(legende(p, t.dataset.n)); window.open(metricoolUrl(s), '_blank', 'noopener'); toast(`Texte copié. Dans Metricool : « Créer une publication », colle le texte, ajoute le visuel, choisis le ${fmtJour(p.date)} à ${p.heure || '?'} puis « Programmer ».`, 9000); },
+    'pub-heure': async t => { const id = t.dataset.id, d = $('#pd-' + id)?.value, h = $('#ph-' + id)?.value; if (!d || !h) return toast('Choisis le jour et l\'heure'); await savePost(id, { date: d, heure: h }); toast('Heure de diffusion enregistrée : ' + h); },
+    'pub-prog': async t => { const id = t.dataset.id, d = $('#pd-' + id)?.value, h = $('#ph-' + id)?.value; await savePost(id, { statut: 'programme', ...(d ? { date: d } : {}), ...(h ? { heure: h } : {}), programmeLe: new Date().toISOString() }); toast('Marqué « Programmé » : tu le retrouves dans Planning et dans Metricool'); },
+    'pub-deprog': async t => { await savePost(t.dataset.id, { statut: 'pret', programmeLe: '' }); toast('Remis en « Validé »'); },
     'pub-dl': async t => {
       const p = P(t.dataset.id), m = p.media || {};
       if (aMedia(p)) {
