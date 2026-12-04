@@ -518,15 +518,32 @@ ${briefs}`);
     'med-auto': async () => {
       const cibles = visibles().filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)); let ok = 0, sans = 0, err = 0; const rapport = [];
       if (!cibles.length) return toast('Aucun post sans média à rattacher');
+      // 1) Recherche automatique dans les dossiers d'enregistrement déjà liés (sous-dossiers par date compris) : aucun fichier à choisir.
+      toast('Recherche des médias dans vos dossiers…', 40000);
+      const ids = [...new Set(cibles.map(p => p.entrepriseId))], idx = {};
+      await Promise.all(ids.map(async id => { try { idx[id] = await M.indexer(soc(id), { geste: true, force: true }); } catch { idx[id] = { files: [], details: [] }; } }));
+      for (const p of cibles) {
+        const sc = soc(p.entrepriseId), r = idx[p.entrepriseId] || { files: [] }, prop = M.proposer(p, r.files);
+        if (!prop.length) { sans++; continue; }
+        try { await rattacher(p, sc, prop, r.files); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
+      }
+      if (ok) {
+        toast(`${ok} post(s) rattaché(s) automatiquement${sans ? ', ' + sans + ' sans fichier correspondant' : ''}${err ? ', ' + err + ' en échec' : ''}`, 7000);
+        if (err) alert('Échec pour :\n' + rapport.join('\n'));
+        return c.render();
+      }
+      // 2) Rien trouvé dans les dossiers liés : on propose le choix de fichiers en secours, en disant pourquoi.
+      const raison = ids.map(id => (idx[id]?.details || []).join(' · ')).filter(Boolean).join(' | ') || 'aucun dossier d\'enregistrement lié sur cet ordinateur';
+      toast('Rien trouvé automatiquement (' + raison + '). Choisis les fichiers.', 9000);
       const sc0 = soc(cibles[0].entrepriseId); let fl;
       try { fl = await M.choisir(sc0); } catch (e) { if (e && e.name === 'AbortError') return; return alert('Choix impossible : ' + (e && e.message || e)); }
       if (!fl.length) return;
       toast('Rattachement…', 40000);
       for (const p of cibles) {
-        const sc = soc(p.entrepriseId), prop = M.proposer(p, fl); if (!prop.length) { sans++; continue; }
+        const sc = soc(p.entrepriseId), prop = M.proposer(p, fl); if (!prop.length) continue;
         try { await rattacher(p, sc, prop, fl); ok++; } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
       }
-      toast(`${ok} post(s) rattaché(s)${sans ? ', ' + sans + ' sans fichier correspondant' : ''}${err ? ', ' + err + ' en échec' : ''}`, 7000);
+      toast(`${ok} post(s) rattaché(s)${err ? ', ' + err + ' en échec' : ''}`, 7000);
       if (!ok) alert('Aucun des fichiers choisis ne correspond à un post (le nom doit contenir la date et le titre : « Société - AAAA-MM-JJ - Titre - Réseau »).' + (rapport.length ? '\n\n' + rapport.join('\n') : ''));
     },
     'med-autoriser': async () => { for (const sc of app.societes) { try { await M.indexer(sc, { geste: true, force: true }); } catch {} } c.render(); },
