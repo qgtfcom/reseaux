@@ -31,7 +31,7 @@ export function createEcrans(c) {
   async function savePost(id, patch) {
     const p = app.posts.find(x => x.id === id); if (!p) return;
     const { id: _i, ...data } = p;
-    if (patch.media?.fichiers?.length && ['a_creer', 'idee'].includes(p.statut)) patch = { ...patch, statut: 'a_valider' };   // média rattaché → le post est prêt à valider
+    if (patch.media?.fichiers?.length && ['a_creer', 'idee', 'a_refaire'].includes(p.statut)) patch = { ...patch, statut: 'a_valider' };   // média rattaché → le post est prêt à valider
     await DB.saveDoc('posts', id, { ...data, ...patch, majLe: new Date().toISOString() });
     await S.refreshPending(); await c.refresh(); S.sync().then(c.refresh);
   }
@@ -119,7 +119,7 @@ POSTS À PRÉPARER :${corps}${briefs}`;
     const sansMedia = base.filter(fabricable);
     const lot = '';   // un seul bouton « Fabriquer » par post (pas de fabrication en lot)
     const nettoyer = !ui.focus && ui.statut === 'passe' && liste.length && canEdit() ? `<div class="banner warn">${ic('clock',18)} ${liste.length} post(s) ont une date déjà passée sans être marqués comme publiés. <button class="btn sm ok" data-act="av-publie-tous">${ic('check',16)} Tout marquer comme publié</button> <button class="btn sm ghost danger" data-act="av-suppr-passes">${ic('trash',16)} Tout supprimer</button> <span class="muted small">(les fichiers restent dans tes dossiers)</span></div>` : '';
-    return `<div class="row between"><h1>À valider</h1><div class="row">${canEdit() && FS.supported() && base.some(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)) ? `<button class="btn ghost" data-act="med-auto">${ic('clip',16)} Rattacher automatiquement les médias (${base.filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)).length})</button>` : ''}${filtreHtml()}</div></div>
+    return `<div class="row between"><h1>À valider</h1><div class="row">${canEdit() && FS.supported() ? `<button class="btn ok" data-act="med-maj">${ic('clip',16)} Mettre à jour</button>` : ''}${canEdit() && FS.supported() && base.some(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)) ? `<button class="btn ghost" data-act="med-auto">${ic('clip',16)} Rattacher automatiquement les médias (${base.filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)).length})</button>` : ''}${filtreHtml()}</div></div>
       ${ui.focus ? `<p><button class="btn ghost" data-act="av-retour">${ic('back',16)} Retour à la liste</button></p>` : `<div class="tiles">${tuiles}</div>`}
       ${nettoyer}${lot}${liste.map(carte).join('') || `<section class="card vide"><span class="vi">${ic('inbox',28)}</span><b>${vide}</b></section>`}`;
   }
@@ -515,6 +515,32 @@ ${briefs}`);
       catch (e) { d.attente = ''; renderMed(); alert('Le rattachement a échoué : ' + (e && e.message || e)); }
     },
     'med-retirer': async t => { if (!confirm('Retirer le média de ce post ? Les fichiers ne sont pas supprimés.')) return; try { const p0 = P(t.dataset.id); await M.oublierCopies(soc(p0.entrepriseId), (p0.media?.fichiers || []).map(f => f.nom)); } catch {} await savePost(t.dataset.id, { media: {} }); toast('Média retiré'); },
+    'med-maj': async () => {
+      // Un seul bouton : relit les dossiers d'enregistrement, prend pour chaque fichier l'exemplaire le PLUS RÉCENT (heure de modification),
+      // remplace l'ancienne copie gardée par l'appli, refait la miniature et rattache les posts qui n'ont pas encore de média.
+      toast('Mise à jour des médias…', 60000);
+      const cibles = visibles().filter(p => !['publie', 'idee'].includes(p.statut));
+      const ids = [...new Set(cibles.map(p => p.entrepriseId))], idx = {};
+      await Promise.all(ids.map(async id => { try { idx[id] = await M.indexer(soc(id), { geste: true, force: true }); } catch { idx[id] = { files: [], details: [] }; } }));
+      let maj = 0, neufs = 0, err = 0; const rapport = [];
+      for (const p of cibles) {
+        const sc = soc(p.entrepriseId), r = idx[p.entrepriseId] || { files: [] };
+        try {
+          if (!aMedia(p)) { const prop = M.proposer(p, r.files); if (prop.length) { await rattacher(p, sc, prop, r.files); neufs++; } continue; }
+          let change = false;
+          for (const f of p.media.fichiers) {
+            const e = r.files.find(x => x.name === f.nom); if (!e) continue;
+            const nouv = await M.plusRecent(e); if (!nouv) continue;
+            const vieux = await M.gardee(sc, f.nom);
+            if (!vieux || nouv.lastModified > vieux.lastModified || nouv.size !== vieux.size) { await M.garder(sc, f.nom, nouv); M.viderCache(sc.id, f.nom); change = true; }
+          }
+          if (change) { const { secours, ...media } = await M.construireMedia(sc, p.media.fichiers, [], p.titre); await savePost(p.id, { media, ...(p.statut === 'a_refaire' ? { statut: 'a_valider' } : {}) }); maj++; }
+        } catch (e) { err++; rapport.push('« ' + p.titre + ' » : ' + (e && e.message || e)); }
+      }
+      toast(maj || neufs ? `${maj} média(s) remplacé(s) par la version la plus récente${neufs ? ', ' + neufs + ' rattaché(s)' : ''}${err ? ', ' + err + ' en échec' : ''}` : (err ? err + ' en échec' : 'Tout est déjà à jour'), 7000);
+      if (err) alert('Échec pour :\n' + rapport.join('\n'));
+      c.render();
+    },
     'med-auto': async () => {
       const cibles = visibles().filter(p => !aMedia(p) && !['publie', 'idee'].includes(p.statut)); let ok = 0, sans = 0, err = 0; const rapport = [];
       if (!cibles.length) return toast('Aucun post sans média à rattacher');

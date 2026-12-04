@@ -60,10 +60,12 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
       return { d, liste, lie: true };
     } catch (e) { return { d, txt: d.nom + ' : ' + (e && e.message || e), lie: true, refus: true }; }
   }));
+  const parNom = new Map();
   for (const x of res) {
     if (x.lie) lies++;
     if (x.refus) refuses++;
-    if (x.liste) { let n = 0; for (const f of x.liste) { if (vus.has(f.name)) continue; vus.add(f.name); n++; files.push({ ...f, dossier: x.d.nom, p: parseNom(f.name) }); } details.push(x.d.nom + ' : ' + n + ' fichier(s) lu(s)'); }
+    // Même nom dans plusieurs dossiers : on garde tous les exemplaires (autres), le plus récent est choisi à la mise à jour.
+    if (x.liste) { let n = 0; for (const f of x.liste) { if (vus.has(f.name)) { const o = parNom.get(f.name); if (o) (o.autres || (o.autres = [])).push(f); continue; } vus.add(f.name); n++; const ent = { ...f, dossier: x.d.nom, p: parseNom(f.name) }; parNom.set(f.name, ent); files.push(ent); } details.push(x.d.nom + ' : ' + n + ' fichier(s) lu(s)'); }
     else details.push(x.txt);
   }
   const r = { files, lies, refuses, details };
@@ -71,6 +73,12 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
   return r;
 }
 export const diag = { txt: '' };
+/** Exemplaire le plus récent (heure de modification) d'un fichier indexé, parmi tous les dossiers où il porte ce nom. */
+export async function plusRecent(f) {
+  let best = null;
+  for (const h of [f.handle, ...(f.autres || []).map(a => a.handle)]) { try { const file = await h.getFile(); if (!best || file.lastModified > best.lastModified) best = file; } catch {} }
+  return best;
+}
 /* ---- copie locale des fichiers rattachés : lecture, téléchargement et ouverture ne demandent ensuite AUCUNE autorisation ---- */
 const cle = (sid, nom) => 'blob|' + sid + '|' + nom;
 export const garder = (societe, nom, file) => DB.setMeta(cle(societe.id, nom), file);
@@ -124,6 +132,7 @@ export async function construireMedia(societe, sel, indexes = [], titre = '') {
 
 /* ---------------- affichage local (PC) ---------------- */
 const blobs = new Map();
+export const viderCache = (sid, nom) => { const k = sid + '|' + nom; const u = blobs.get(k); if (u) { try { URL.revokeObjectURL(u); } catch {} blobs.delete(k); } };
 export async function urlLocale(societe, nom, opts) {
   const k = societe.id + '|' + nom; if (blobs.has(k)) return blobs.get(k);
   const f = await ouvrirFichier(societe, nom, opts).catch(e => { diag.txt = String(e && e.message || e); return null; }); if (!f) return null;
