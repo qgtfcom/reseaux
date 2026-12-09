@@ -10,9 +10,9 @@ import * as Dictee from './dictee.js';
 import * as DicteeTous from './dictee-partout.js';
 import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
-import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureParametres, importerAncienneAppli, uid } from './model.js';
+import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureLogosSocietes, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.41';
+const VERSION = '1.3.42';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -447,6 +447,7 @@ async function migrerSeance2() {
   try {
     if (!canEdit()) return;
     let change = (await ensureAtelierSurface()) || false;
+    if (await ensureLogosSocietes()) change = true;
     await loadAll();
     if ((await Arch.ensureArchiveDossiers(app)) > 0) change = true;
     if (await Media.ensureDossiersLocaux(app)) change = true;
