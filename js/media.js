@@ -170,7 +170,7 @@ export function fichiersPour(media, reseau) {
 }
 
 /** Séance 3 : ajoute (une seule fois, identifiants fixes) les dossiers locaux « Documents\\QG Tfcom\\Reseaux » de chaque société. */
-const SOUS = { 'biz-3ccshop': '3cc.shop', 'biz-solarbat': 'Solar-Bat' };
+const SOUS = { 'biz-3ccshop': '3cc.shop', 'biz-solarbat': 'Solar-Bat', 'biz-ateliersurface': 'Atelier-Surface' };
 export async function ensureDossiersLocaux(app) {
   let n = 0;
   for (const s of app.societes) {

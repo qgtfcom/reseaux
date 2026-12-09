@@ -10,9 +10,9 @@ import * as Dictee from './dictee.js';
 import * as DicteeTous from './dictee-partout.js';
 import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
-import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureParametres, importerAncienneAppli, uid } from './model.js';
+import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.39';
+const VERSION = '1.3.40';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -446,7 +446,9 @@ document.addEventListener('change', e => { const t = e.target; if (t.matches('in
 async function migrerSeance2() {
   try {
     if (!canEdit()) return;
-    let change = (await Arch.ensureArchiveDossiers(app)) > 0;
+    let change = (await ensureAtelierSurface()) || false;
+    await loadAll();
+    if ((await Arch.ensureArchiveDossiers(app)) > 0) change = true;
     if (await Media.ensureDossiersLocaux(app)) change = true;
     const avant = JSON.stringify((await DB.getDoc('parametres', 'regles'))?.data || {}); await ensureParametres(); if (JSON.stringify((await DB.getDoc('parametres', 'regles'))?.data || {}) !== avant) change = true;
     if (isAdmin() && Number(app.params.retentionJours) < 365) { await DB.saveDoc('parametres', 'app', { ...app.params, retentionJours: 365 }); change = true; }

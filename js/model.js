@@ -85,6 +85,44 @@ export function newSocieteId(nom) {
   return 'biz-' + slug + '-' + Math.random().toString(36).slice(2, 5);
 }
 
+/** Atelier Surface (covering d'intérieur) : fiche créée une seule fois, d'après le site atelier-surface.solar-bat.fr. Modifiable ensuite dans Sociétés. */
+export const ID_ATELIER_SURFACE = 'biz-ateliersurface';
+export const FICHE_ATELIER_SURFACE = {
+  nom: 'Atelier Surface',
+  domaine: "Covering d'intérieur : pose de films adhésifs décoratifs (bois, pierre, marbre, béton, métal, couleur, cuir, paillettes) directement sur les surfaces existantes, sans démolition : cuisines, meubles, portes, murs, agencements. Plus de 100 finitions. Personnalisation jusqu'aux prises, luminaires et poignées.",
+  zone: 'Strasbourg, Eurométropole, Alsace (Bas-Rhin et Haut-Rhin), Vosges ; Grand Est, possible au-delà',
+  cible: "Professionnels : hôtellerie, bureaux, restaurants, commerces, architectes d'intérieur (priorité hôtellerie et bureaux). Particuliers : cuisines, meubles, rénovation sans travaux.",
+  ton: "Direct, accessible et valorisant. Slogan : « Donnez de la personnalité à chaque surface. » Vouvoiement.",
+  offres: "Devis gratuit (atelier-surface@solar-bat.fr, 03 45 16 61 50). Bibliothèque de finitions et simulateur sur le site : atelier-surface.solar-bat.fr.",
+  eviter: "Ne jamais citer les marques des films utilisés (Coverstyl, 3M, etc.). Dire « Atelier Surface », jamais « Atelier Surface Covering » (covering = le métier, pas le nom). Pas de films pour vitrages (c'est Solar-Bat).",
+  consignes: "Piliers de contenu : 1) transformations réelles de surfaces (cuisine, meuble, porte, mur) ; 2) finitions et matières (bois, pierre, marbre, béton, métal) ; 3) personnalisation jusqu'aux détails (prises, luminaires, poignées) ; 4) rénovation sans démolition : rapide, propre, économique ; 5) hôtellerie et bureaux : réalisations pour les pros ; 6) conseils d'entretien et de choix de finition.\nStyle visuel : sobre et moderne, fond sombre (#0d0d0e), grandes photos de surfaces, texte en bas de l'image.\nAppel à l'action : demander un devis gratuit ; mots-clés locaux (Strasbourg, Alsace) dans les textes.",
+  couleur: '#0d0d0e', couleur2: '#ffffff', police: '', policeTexte: '', logo: '',
+  reseaux: ['facebook', 'instagram', 'tiktok'],
+  liensReseaux: { site: 'https://atelier-surface.solar-bat.fr/' },
+  jours: [1, 3], heure: '10:00', postsParSemaine: 2,
+  veilleMots: ['covering cuisine', 'rénovation meuble adhésif', 'wrapping couleur', 'surface', 'covering hôtel', 'covering bureaux'],
+  regles: [
+    'Ne jamais citer les marques des films utilisés, ni dans les textes ni sur les visuels.',
+    "Le nom de la société est « Atelier Surface » (jamais « Atelier Surface Covering »).",
+    'Photos de vraies surfaces uniquement : pas de rendu ou de simulation présenté comme une réalisation.',
+  ].map(t => ({ id: uid('r'), texte: t, actif: true })),
+  dossiers: [
+    { id: 'rec-G', role: 'enregistrement', nom: 'QGTScom › Réseaux sociaux › Atelier Surface', indic: 'Disque G: (Google Drive pour ordinateur)' },
+    { id: 'rec-C', role: 'enregistrement', nom: 'Documents › QG Tfcom › Reseaux › Atelier-Surface', indic: 'Documents\\QG Tfcom\\Reseaux\\Atelier-Surface (disque C:)' },
+    { id: 'mus-C', role: 'musiques', nom: 'My music (disque C:)', indic: 'Documents\\QG Tfcom\\Reseaux\\My music' },
+  ],
+};
+/** Crée la fiche une seule fois (jamais recréée si Thomas la supprime). Retourne true si créée. */
+export async function ensureAtelierSurface() {
+  if (await DB.getMeta('seed-atelier-surface')) return false;
+  await DB.setMeta('seed-atelier-surface', new Date().toISOString());
+  if (await DB.getDoc('entreprises', ID_ATELIER_SURFACE)) return false;
+  const existe = (await DB.listDocs('entreprises')).some(x => /atelier\s*surface/i.test((x.data || {}).nom || ''));
+  if (existe) return false;
+  await DB.saveDoc('entreprises', ID_ATELIER_SURFACE, normalizeSociete(ID_ATELIER_SURFACE, { ...FICHE_ATELIER_SURFACE, majLe: new Date().toISOString() }));
+  return true;
+}
+
 export async function ensureParametres() {
   const rg = await DB.getDoc('parametres', 'regles');
   if (!rg) await DB.saveDoc('parametres', 'regles', { globales: REGLES_DEFAUT, visibilite: VISIBILITE_DEFAUT });
