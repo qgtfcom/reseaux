@@ -12,7 +12,7 @@ import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.40';
+const VERSION = '1.3.41';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
