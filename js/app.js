@@ -12,14 +12,14 @@ import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureLogosSocietes, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.46';
+const VERSION = '1.3.47';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = d => { try { return new Date(String(d).slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }); } catch { return ''; } };
 const fmtTime = d => d ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
 
-const app = { route: 'accueil', societes: [], posts: [], videos: [], regles: null, params: { retentionJours: 30, archiveStockage: 'both' }, events: [], archItems: [], arch: null, sem: null, semDue: false, user: null, wiz: null, acces: null, imported: null, toastT: null };
+const app = { route: 'accueil', societes: [], posts: [], videos: [], regles: null, params: { retentionJours: 30, archiveStockage: 'G' }, events: [], archItems: [], arch: null, sem: null, semDue: false, user: null, wiz: null, acces: null, imported: null, toastT: null };
 
 /* ============================ Données & droits ============================ */
 async function loadAll() {
@@ -27,7 +27,9 @@ async function loadAll() {
   app.posts = (await DB.listDocs('posts')).map(x => ({ id: x.id, ...x.data })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   app.videos = (await DB.listDocs('videos')).map(x => ({ id: x.id, ...x.data }));
   app.regles = (await DB.getDoc('parametres', 'regles'))?.data || null;
-  app.params = { retentionJours: 30, archiveStockage: 'both', ...((await DB.getDoc('parametres', 'app'))?.data || {}) };
+  app.params = { retentionJours: 30, archiveStockage: 'G', ...((await DB.getDoc('parametres', 'app'))?.data || {}) };
+  // Une seule fois : les archives vont sur Google Drive seulement (le réglage « Les deux » demandait aussi pCloud). Modifiable ensuite dans les réglages.
+  if (app.params.archiveStockage === 'both' && !app.params.lieuMigre) { app.params = { ...app.params, archiveStockage: 'G', lieuMigre: true }; await DB.saveDoc('parametres', 'app', app.params); }
   app.events = (await DB.listDocs('evenements')).map(x => ({ id: x.id, ...x.data }));
   app.imported = await DB.getMeta('imported');
   app.user = S.state.user || (await DB.getMeta('user')) || null;

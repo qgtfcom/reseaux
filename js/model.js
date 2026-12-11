@@ -152,7 +152,7 @@ export async function ensureParametres() {
   const rg = await DB.getDoc('parametres', 'regles');
   if (!rg) await DB.saveDoc('parametres', 'regles', { globales: REGLES_DEFAUT, visibilite: VISIBILITE_DEFAUT });
   else { const d = rg.data || rg; if (Array.isArray(d.globales)) { const manque = [RYTHME, CREER].filter(t => !d.globales.some(r => r.texte === t)); if (manque.length) await DB.saveDoc('parametres', 'regles', { ...d, globales: [...d.globales, ...manque.map((texte, i) => ({ id: 'g' + (d.globales.length + 1 + i) + 'r', texte, actif: true }))] }); } }
-  if (!(await DB.getDoc('parametres', 'app'))) await DB.saveDoc('parametres', 'app', { retentionJours: 365, archiveStockage: 'both' });
+  if (!(await DB.getDoc('parametres', 'app'))) await DB.saveDoc('parametres', 'app', { retentionJours: 365, archiveStockage: 'G' });
 }
 
 /** Importe sociétés, posts et vidéos de l'ancienne appli depuis les fichiers JSON choisis sur l'ordinateur
