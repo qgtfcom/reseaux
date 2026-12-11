@@ -150,9 +150,10 @@ export async function archiver(app, items, lieu, suppr, onEtape = () => {}, opts
     for (const d of dests) {
       const h = await FS.handleOf(it.societe.id, d.id);
       if (!h) { absents.push(d.nom); continue; }
-      try { if (await FS.ensurePermission(h, true)) cibles.push({ d, h }); else absents.push(d.nom + ' (accès refusé)'); } catch { absents.push(d.nom); }
+      onEtape(`${it.societe.nom} : vérification du dossier ${d.nom}…`);
+      try { if (await attendreMax(20000, FS.ensurePermission(h, true), 'autorisation sans réponse')) cibles.push({ d, h }); else absents.push(d.nom + ' (accès refusé)'); } catch (e) { absents.push(d.nom + ' (' + (e.message || 'inaccessible') + ')'); }
     }
-    if (it.posts.some(p => p.media?.fichiers?.length)) { try { await M.indexer(it.societe, { geste: true, force: true }); } catch {} }
+    if (it.posts.some(p => p.media?.fichiers?.length)) { onEtape(`${it.societe.nom} : recherche des médias sur cet ordinateur…`); try { await attendreMax(60000, M.indexer(it.societe, { geste: true, force: true }), 'recherche trop longue'); } catch {} }
     if (!dests.length || absents.length) rapport.push({ ...it, ok: false, msg: dests.length ? 'Dossier(s) à choisir sur cet ordinateur (Sociétés › Modifier › Dossiers) : ' + absents.join(', ') : 'Aucun dossier Archives pour ce réglage.' });
     else prets.push({ ...it, cibles });
   }
@@ -162,9 +163,10 @@ export async function archiver(app, items, lieu, suppr, onEtape = () => {}, opts
     const nom = `${it.mois}_${slug(it.societe.nom)}.zip`;
     try {
       onEtape(`${it.societe.nom} · ${libelleMois(it.mois)} : création du ZIP…`);
-      const z = await construireZip(it, onEtape, opts);
+      const z = await attendreMax(opts.videos ? 1800000 : 600000, construireZip(it, onEtape, opts), 'création du ZIP trop longue');
+      onEtape(`${it.societe.nom} · ${libelleMois(it.mois)} : ZIP prêt (${Math.round(z.bytes.length / 1024)} Ko)`);
       const ecrits = [];
-      for (const { d, h } of it.cibles) { onEtape(`${it.societe.nom} · ${libelleMois(it.mois)} : écriture dans ${d.nom}…`); ecrits.push(await ecrireEtVerifier(h, nom, z.bytes)); }
+      for (const { d, h } of it.cibles) { onEtape(`${it.societe.nom} · ${libelleMois(it.mois)} : écriture dans ${d.nom}…`); ecrits.push(await attendreMax(180000, ecrireEtVerifier(h, nom, z.bytes), `écriture bloquée dans ${d.nom} (dossier synchronisé trop lent ?)`)); }
       if (suppr) for (const p of it.posts) await DB.removeDoc('posts', p.id);
       rapport.push({ ...it, ok: true, fichier: ecrits[0], nbMedias: z.nbMedias, manquants: z.manquants.length, msg: `${it.posts.length} post(s) archivé(s) dans ${it.cibles.length} dossier(s)` + (z.manquants.length ? `, ${z.manquants.length} média(s) non inclus` : '') });
     } catch (e) {
