@@ -58,13 +58,14 @@ export function destinations(societe, lieu = 'both') {
 
 async function fetchMedia(url) {
   if (!/^https?:\/\//i.test(url || '')) return null;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);   // jamais d'attente infinie sur une adresse qui ne répond pas
   try {
-    const r = await fetch(url); if (!r.ok) return null;
+    const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) return null;
     if ((Number(r.headers.get('content-length')) || 0) > MAX_MEDIA) return null;
-    const b = new Uint8Array(await r.arrayBuffer()); if (b.length > MAX_MEDIA) return null;
+    const b = new Uint8Array(await attendreMax(30000, r.arrayBuffer(), 'téléchargement trop lent')); if (b.length > MAX_MEDIA) return null;
     const ext = (new URL(url).pathname.match(/\.([a-z0-9]{2,4})$/i) || [])[1] || ((r.headers.get('content-type') || '').split('/')[1] || 'bin').split(';')[0];
     return { bytes: b, ext: ext.toLowerCase() };
-  } catch { return null; }
+  } catch { return null; } finally { clearTimeout(t); }
 }
 
 export const texteLisible = p => {
@@ -122,6 +123,7 @@ export async function construireZip({ mois, societe, posts }, onEtape = () => {}
     let i = 0;
     for (const u of urls) {
       if (/^data:/.test(u)) continue;                       // déjà contenu dans posts.json
+      onEtape(`${p.titre || p.id} : téléchargement d'un média en ligne…`);
       const r = await fetchMedia(u);
       if (r) { files.push({ name: `medias/${p.id}_${++i}.${r.ext}`, data: r.bytes }); nbMedias++; } else manquants.push(`${p.titre || p.id} : ${u}`);
     }
