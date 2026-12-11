@@ -95,7 +95,7 @@ async function mediasLocaux(societe, p, files, manquants, stats, onEtape, opts =
         if (r.trop_gros) manquants.push(`${p.titre || p.id} : vidéo gardée en miniature seulement (${Math.round(r.octets / 1e6 * 10) / 10} Mo après compression, limite ${LIMITES.video / 1e6} Mo)`);
         else { files.push({ name: `medias/${p.id}_video.${r.ext}`, data: new Uint8Array(await r.blob.arrayBuffer()) }); stats.apres += r.octets; stats.n++; }
       }
-    } catch (e) { manquants.push(`${p.titre || p.id} : ${f.nom} (compression impossible : ${e.message})`); }
+    } catch (e) { if (/arrêté/.test(e.message)) throw e; manquants.push(`${p.titre || p.id} : ${f.nom} (compression impossible : ${e.message})`); }
   }
   if (!files.some(x => x.name.startsWith(`medias/${p.id}_`)) && /^data:/.test(m.poster || '')) {     // repli : la miniature enregistrée avec le post
     const d = C.depuisDataUrl(m.poster); if (d) { files.push({ name: `medias/${p.id}_miniature.jpg`, data: d.bytes }); stats.apres += d.bytes.length; stats.n++; }
