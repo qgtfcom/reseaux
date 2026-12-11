@@ -51,7 +51,9 @@ export async function ensureArchiveDossiers(app) {
 
 /** Dossiers de destination selon le réglage « Où ranger les archives ». */
 export function destinations(societe, lieu = 'both') {
-  return societe.dossiers.filter(d => d.role === 'archives' && (lieu === 'both' || !d.lecteur || d.lecteur === lieu));
+  // Le lecteur (G ou P) est lu dans le dossier, ou déduit de son nom quand il n'est pas renseigné (« Archives (pCloud P:) » → P).
+  const lecteurDe = d => d.lecteur || (/pcloud|\bP:/i.test(d.nom || '') ? 'P' : /drive|\bG:/i.test(d.nom || '') ? 'G' : '');
+  return societe.dossiers.filter(d => d.role === 'archives' && (lieu === 'both' || !lecteurDe(d) || lecteurDe(d) === lieu));
 }
 
 async function fetchMedia(url) {
