@@ -23,8 +23,10 @@ export async function linkedName(societeId, dossierId) { const h = await handleO
 /** Vérifie (et au besoin redemande, sur un clic) l'autorisation d'accès. */
 export async function ensurePermission(h, write = false) {
   const o = { mode: write ? 'readwrite' : 'read' };
-  if ((await h.queryPermission(o)) === 'granted') return true;
-  return (await h.requestPermission(o)) === 'granted';
+  const limite = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
+  // Un dossier devenu introuvable (supprimé, déplacé, disque absent) ne répond jamais : on le signale au lieu d'attendre indéfiniment.
+  if ((await limite(h.queryPermission(o), 6000, 'dossier ne répond pas (à re-choisir)')) === 'granted') return true;
+  return (await limite(h.requestPermission(o), 20000, 'autorisation sans réponse')) === 'granted';
 }
 
 /** Liste les fichiers d'un dossier (sous-dossiers compris, profondeur 3). */

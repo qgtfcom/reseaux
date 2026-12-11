@@ -48,7 +48,7 @@ export async function indexer(societe, { geste = false, force = false } = {}) {
   const dossiers = (societe.dossiers || []).filter(x => x.role === 'enregistrement');
   // Les demandes d'autorisation doivent partir tout de suite après le clic (sinon Chrome les ignore) : on les lance toutes d'abord, en parallèle.
   const hs = await Promise.all(dossiers.map(d => FS.handleOf(societe.id, d.id)));
-  const perms = hs.map(h => h ? (geste ? Promise.race([FS.ensurePermission(h), delai(15000, 'autorisation')]).catch(() => false) : h.queryPermission({ mode: 'read' }).then(x => x === 'granted').catch(() => false)) : null);
+  const perms = hs.map(h => h ? (geste ? Promise.race([FS.ensurePermission(h), delai(15000, 'autorisation')]).catch(() => false) : Promise.race([h.queryPermission({ mode: 'read' }).then(x => x === 'granted'), delai(5000, 'autorisation')]).catch(() => false)) : null);
   // Chaque dossier est traité en parallèle : un dossier lent (disque Google Drive, pCloud) ne bloque plus les autres.
   const res = await Promise.all(dossiers.map(async (d, i) => {
     const h = hs[i];
