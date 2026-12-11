@@ -73,10 +73,12 @@ export const texteLisible = p => {
 
 const nomSur = s => String(s).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60);
 /** Médias d'un post stockés dans les dossiers du PC : miniatures compressées + une petite vidéo. Les originaux ne sont que LUS. */
-async function mediasLocaux(societe, p, files, manquants, stats, onEtape) {
+const attendreMax = (ms, p, msg) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
+async function mediasLocaux(societe, p, files, manquants, stats, onEtape, opts = {}) {
   const m = p.media, fich = m.fichiers || [];
   let video = false;
   for (const f of fich) {
+    if (opts.arret?.()) throw new Error('archivage arrêté');
     const base = `medias/${p.id}_${nomSur(f.role + (f.n || '') + (f.reseau ? '-' + f.reseau : ''))}`;
     let file = null; try { file = await M.ouvrirFichier(societe, f.nom); } catch {}
     if (!file) { manquants.push(`${p.titre || p.id} : ${f.nom} (fichier introuvable sur cet ordinateur)`); continue; }
@@ -84,11 +86,12 @@ async function mediasLocaux(societe, p, files, manquants, stats, onEtape) {
     try {
       if (f.type === 'image') {
         const r = await C.miniatureImage(file, { max: 640, maxBytes: LIMITES.miniature }); files.push({ name: base + '.jpg', data: new Uint8Array(await r.blob.arrayBuffer()) }); stats.apres += r.blob.size; stats.n++;
-      } else if (!video) {                        // une seule petite vidéo par post (TikTok / Facebook / Instagram sont en général la même vidéo)
+      } else if (!video) {                        // une seule vidéo par post (TikTok / Facebook / Instagram sont en général la même vidéo)
         video = true;
-        onEtape(`${p.titre || p.id} : compression de la vidéo (durée de la vidéo)…`);
+        onEtape(`${p.titre || p.id} : miniature de la vidéo…`);
         const mini = await C.miniatureVideo(file, { max: 640, maxBytes: LIMITES.miniature }); files.push({ name: `medias/${p.id}_miniature.jpg`, data: new Uint8Array(await mini.blob.arrayBuffer()) }); stats.apres += mini.blob.size;
-        const r = await C.compresserVideo(file, { maxBytes: LIMITES.video, onProgress: x => onEtape(`${p.titre || p.id} : compression de la vidéo ${Math.round(x * 100)} %…`) });
+        if (!opts.videos) { stats.videosIgnorees = (stats.videosIgnorees || 0) + 1; continue; }
+        const r = await C.compresserVideo(file, { maxBytes: LIMITES.video, arret: opts.arret, onProgress: x => onEtape(`${p.titre || p.id} : compression de la vidéo ${Math.round(x * 100)} %…`) });
         if (r.trop_gros) manquants.push(`${p.titre || p.id} : vidéo gardée en miniature seulement (${Math.round(r.octets / 1e6 * 10) / 10} Mo après compression, limite ${LIMITES.video / 1e6} Mo)`);
         else { files.push({ name: `medias/${p.id}_video.${r.ext}`, data: new Uint8Array(await r.blob.arrayBuffer()) }); stats.apres += r.octets; stats.n++; }
       }
@@ -100,13 +103,18 @@ async function mediasLocaux(societe, p, files, manquants, stats, onEtape) {
 }
 
 /** Construit le ZIP d'une société pour un mois. */
-export async function construireZip({ mois, societe, posts }, onEtape = () => {}) {
+export async function construireZip({ mois, societe, posts }, onEtape = () => {}, opts = {}) {
   const files = [], manquants = []; let nbMedias = 0; const stats = { avant: 0, apres: 0, n: 0 };
   const liste = posts.map(p => { const { id, ...d } = p; return { id, ...d }; });
   files.push({ name: 'posts.json', data: JSON.stringify(liste, null, 1) });
   files.push({ name: 'posts.txt', data: posts.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map(texteLisible).join('\n') });
   for (const p of posts) {
-    if (p.media?.fichiers?.length) { await mediasLocaux(societe, p, files, manquants, stats, onEtape); continue; }
+    if (opts.arret?.()) throw new Error('archivage arrêté');
+    if (p.media?.fichiers?.length) {
+      try { await attendreMax(opts.videos ? 300000 : 90000, mediasLocaux(societe, p, files, manquants, stats, onEtape, opts), 'délai dépassé pour ce post'); }
+      catch (e) { if (/arrêté/.test(e.message)) throw e; manquants.push(`${p.titre || p.id} : médias non inclus (${e.message})`); }
+      continue;
+    }
     const m = p.media || {}, urls = [m.url, m.poster, ...(m.slides || [])].filter(Boolean);
     let i = 0;
     for (const u of urls) {
@@ -116,7 +124,7 @@ export async function construireZip({ mois, societe, posts }, onEtape = () => {}
     }
   }
   nbMedias += stats.n;
-  files.unshift({ name: 'LISEZMOI.txt', data: `Archive Pilote Réseaux — ${societe.nom} — ${libelleMois(mois)}\nCréée le ${new Date().toLocaleString('fr-FR')}\n\nContenu : ${posts.length} post(s) publié(s) ; ${nbMedias} fichier(s) média.\n- posts.json : toutes les données des posts (réimportables)\n- posts.txt : textes, dates et réseaux, lisibles\n- medias/ : miniatures compressées (JPEG) et petites vidéos (480 p)\n\nMédias compressés : ${Math.round(stats.avant / 1024)} Ko d'originaux lus → ${Math.round(stats.apres / 1024)} Ko archivés. Les fichiers originaux n'ont pas été modifiés et restent dans les dossiers d'enregistrement.\n` + (manquants.length ? `\nMédias NON inclus en entier (adresse inaccessible, fichier introuvable ou trop gros) :\n- ${manquants.join('\n- ')}\nLes fichiers produits restent dans les dossiers d'enregistrement de la société.\n` : '') });
+  files.unshift({ name: 'LISEZMOI.txt', data: `Archive Pilote Réseaux — ${societe.nom} — ${libelleMois(mois)}\nCréée le ${new Date().toLocaleString('fr-FR')}\n\nContenu : ${posts.length} post(s) publié(s) ; ${nbMedias} fichier(s) média.\n- posts.json : toutes les données des posts (réimportables)\n- posts.txt : textes, dates et réseaux, lisibles\n- medias/ : miniatures compressées (JPEG)${opts.videos ? ' et petites vidéos (480 p, sans le son)' : ''}\n${stats.videosIgnorees ? `Vidéos : ${stats.videosIgnorees} non incluse(s) (miniature seulement) ; les vidéos originales restent dans les dossiers d'enregistrement.\n` : ''}\nMédias compressés : ${Math.round(stats.avant / 1024)} Ko d'originaux lus → ${Math.round(stats.apres / 1024)} Ko archivés. Les fichiers originaux n'ont pas été modifiés et restent dans les dossiers d'enregistrement.\n` + (manquants.length ? `\nMédias NON inclus en entier (adresse inaccessible, fichier introuvable ou trop gros) :\n- ${manquants.join('\n- ')}\nLes fichiers produits restent dans les dossiers d'enregistrement de la société.\n` : '') });
   return { bytes: zip(files), nbMedias, manquants };
 }
 
@@ -133,7 +141,7 @@ export async function ecrireEtVerifier(h, nom, bytes) {
 }
 
 /** Archive les éléments demandés. Retourne un rapport ; supprime les posts seulement si tout est vérifié. */
-export async function archiver(app, items, lieu, suppr, onEtape = () => {}) {
+export async function archiver(app, items, lieu, suppr, onEtape = () => {}, opts = {}) {
   const rapport = [];
   // 1) autorisations d'abord (elles exigent un clic) : on ne commence rien tant que tout n'est pas prêt
   const prets = [];
@@ -150,10 +158,11 @@ export async function archiver(app, items, lieu, suppr, onEtape = () => {}) {
   }
   // 2) construction, écriture, vérification, puis suppression
   for (const it of prets) {
+    if (opts.arret?.()) { rapport.push({ ...it, ok: false, msg: 'Arrêté : aucun post supprimé.' }); continue; }
     const nom = `${it.mois}_${slug(it.societe.nom)}.zip`;
     try {
       onEtape(`${it.societe.nom} · ${libelleMois(it.mois)} : création du ZIP…`);
-      const z = await construireZip(it, onEtape);
+      const z = await construireZip(it, onEtape, opts);
       const ecrits = [];
       for (const { d, h } of it.cibles) { onEtape(`${it.societe.nom} · ${libelleMois(it.mois)} : écriture dans ${d.nom}…`); ecrits.push(await ecrireEtVerifier(h, nom, z.bytes)); }
       if (suppr) for (const p of it.posts) await DB.removeDoc('posts', p.id);

@@ -20,7 +20,7 @@ export async function miniatureImage(file, opts) {
   const bmp = await createImageBitmap(file);
   try { return await jpegSousLimite(bmp, bmp.width, bmp.height, opts); } finally { bmp.close?.(); }
 }
-const attendre = (ms, p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('vidéo illisible (délai dépassé)')), ms))]);
+const attendre = (ms, p, msg = 'vidéo illisible (délai dépassé)') => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
 async function ouvrirVideo(file) {
   const url = URL.createObjectURL(file), v = document.createElement('video');
   v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
@@ -45,29 +45,34 @@ export async function mosaique(files, { max = 480, maxBytes = 20000 } = {}) {
   } finally { bmps.forEach(b => b.close?.()); }
 }
 
-/** Petite vidéo : 480 p, débit adapté pour rester autour de `maxBytes`. Se joue en temps réel (durée de la vidéo) : garder la fenêtre visible. */
-export async function compresserVideo(file, { hauteur = 480, maxBytes = 3000000, onProgress = () => {} } = {}) {
+/** Petite vidéo : 480 p, SANS le son (plus fiable : aucune autorisation audio à obtenir), débit adapté pour rester autour de `maxBytes`.
+ *  Se joue en temps réel (durée de la vidéo) : garder la fenêtre visible. Ne reste jamais bloquée : délais, détection d'une lecture arrêtée, arrêt demandé. */
+export async function compresserVideo(file, { hauteur = 480, maxBytes = 3000000, onProgress = () => {}, arret = () => false } = {}) {
   if (typeof MediaRecorder === 'undefined') throw new Error('Ce navigateur ne sait pas compresser une vidéo (utilise Chrome ou Edge)');
-  const { v, url } = await ouvrirVideo(file); v.muted = false;
-  let ac = null;
+  const { v, url } = await ouvrirVideo(file); v.muted = true;
+  let t = null, w = null;
   try {
     const dur = v.duration; if (!isFinite(dur) || dur <= 0) throw new Error('durée de la vidéo inconnue');
-    const h = Math.min(hauteur, v.videoHeight) & ~1, w = Math.round(v.videoWidth * h / v.videoHeight / 2) * 2, abps = 64000;
-    const vbps = Math.max(200000, Math.min(900000, Math.floor(maxBytes * 8 * 0.8 / dur) - abps));
-    const c = canvasDe(w, h), x = c.getContext('2d');
-    ac = new AudioContext(); const src = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination(); src.connect(dest);   // non relié aux haut-parleurs : silence pendant la compression
-    const stream = new MediaStream([...c.captureStream(25).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-    const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    if (dur > 180) throw new Error('vidéo trop longue pour être compressée (' + Math.round(dur) + ' s, maximum 180 s)');
+    const h = Math.min(hauteur, v.videoHeight) & ~1, w2 = Math.round(v.videoWidth * h / v.videoHeight / 2) * 2;
+    const vbps = Math.max(200000, Math.min(900000, Math.floor(maxBytes * 8 * 0.85 / dur)));
+    const c = canvasDe(w2, h), x = c.getContext('2d');
+    const stream = c.captureStream(25);
+    const mime = ['video/mp4;codecs=avc1.42E01E', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
     if (!mime) throw new Error('aucun format de compression disponible');
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: vbps, audioBitsPerSecond: abps }), morceaux = [];
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: vbps }), morceaux = [];
     rec.ondataavailable = e => e.data.size && morceaux.push(e.data);
     const arrete = new Promise(res => { rec.onstop = res; });
     const fini = new Promise(res => { v.onended = res; });
-    x.drawImage(v, 0, 0, w, h); rec.start(1000); await ac.resume(); await v.play();
-    const t = setInterval(() => { x.drawImage(v, 0, 0, w, h); onProgress(Math.min(1, v.currentTime / dur)); }, 40);
-    try { await attendre(dur * 1500 + 15000, fini); } finally { clearInterval(t); }
-    x.drawImage(v, 0, 0, w, h); await new Promise(r => setTimeout(r, 200)); rec.stop(); await arrete;
+    x.drawImage(v, 0, 0, w2, h); rec.start(1000);
+    await attendre(10000, v.play(), 'la vidéo ne démarre pas');
+    let dernier = v.currentTime, depuis = Date.now();
+    t = setInterval(() => { x.drawImage(v, 0, 0, w2, h); onProgress(Math.min(1, v.currentTime / dur)); if (v.currentTime > dernier + 0.05) { dernier = v.currentTime; depuis = Date.now(); } }, 40);
+    const surveille = new Promise((_, no) => { w = setInterval(() => { if (arret()) no(new Error('archivage arrêté')); else if (!v.ended && Date.now() - depuis > 15000) no(new Error('la vidéo ne se lit plus (fenêtre en arrière-plan ?)')); }, 1000); });
+    await Promise.race([attendre(dur * 1500 + 15000, fini, 'compression trop longue (délai dépassé)'), surveille]);
+    clearInterval(t); clearInterval(w); t = w = null;
+    x.drawImage(v, 0, 0, w2, h); await new Promise(r => setTimeout(r, 200)); rec.stop(); await attendre(10000, arrete, 'fin de compression bloquée');
     const blob = new Blob(morceaux, { type: mime.split(';')[0] });
     return { blob, ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm', octets: blob.size, duree: dur, trop_gros: blob.size > maxBytes * 1.2 };
-  } finally { URL.revokeObjectURL(url); try { await ac?.close(); } catch {} }
+  } finally { clearInterval(t); clearInterval(w); URL.revokeObjectURL(url); try { v.pause(); } catch {} }
 }

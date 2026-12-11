@@ -12,7 +12,7 @@ import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureLogosSocietes, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.44';
+const VERSION = '1.3.45';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -368,11 +368,13 @@ const A = {
     try { a.rapport = await Sem.sauvegarder(app, a.items, a.suppr, m => { a.msg = m; renderSem(); }); } catch (e) { a.rapport = [{ ok: false, lib: '?', msg: e.message }]; }
     a.etape = 'fin'; await loadAll(); renderSem();
   },
-  'arch-open': () => { app.arch = { items: app.archItems.slice(), etape: 'confirm', rapport: [], msg: '' }; renderArch(); },
+  'arch-open': () => { app.arch = { items: app.archItems.slice(), etape: 'confirm', rapport: [], msg: '', videos: false, stop: false }; renderArch(); },
+  'arch-videos': t => { if (app.arch) app.arch.videos = !!t.checked; },
+  'arch-stop': () => { if (app.arch) { app.arch.stop = true; app.arch.msg = 'Arrêt en cours…'; renderArch(); } },
   'arch-close': async () => { app.arch = null; renderArch(); await loadAll(); render(); },
   'arch-run': async () => {
     const a = app.arch; a.etape = 'run'; renderArch();
-    try { a.rapport = await Arch.archiver(app, a.items, app.params.archiveStockage, true, m => { a.msg = m; renderArch(); }); } catch (e) { a.rapport = [{ societe: { nom: '?' }, mois: '', ok: false, msg: e.message }]; }
+    try { a.rapport = await Arch.archiver(app, a.items, app.params.archiveStockage, true, m => { a.msg = m; renderArch(); }, { videos: a.videos, arret: () => a.stop }); } catch (e) { a.rapport = [{ societe: { nom: '?' }, mois: '', ok: false, msg: e.message }]; }
     a.etape = 'fin'; await S.refreshPending(); await loadAll(); renderArch(); S.sync().then(loadAll);
   },
   'ia-save': () => { IA.saveConf({ mode: $('#ia-mode').value, apiKey: $('#ia-key').value.trim(), apiModel: $('#ia-model').value.trim(), ollamaUrl: $('#ia-ourl').value.trim(), ollamaModel: $('#ia-omodel').value.trim() }); toast('IA enregistrée'); },
@@ -416,11 +418,11 @@ function renderArch() {
   if (!m) { m = document.createElement('div'); m.id = 'modal'; document.body.appendChild(m); }
   const lieu = Arch.LIEUX[app.params.archiveStockage] || '';
   const lignes = a.items.map(i => `<li><div><b>${esc(i.societe.nom)}</b> · ${esc(Arch.libelleMois(i.mois))}<div class="muted small">${i.posts.length} post(s) publié(s) → ${esc(i.mois)}_${esc(i.societe.nom.trim().replace(/\s+/g, '-'))}.zip</div></div></li>`).join('');
-  const corps = a.etape === 'confirm' ? `<p>Un ZIP par société et par mois sera écrit dans le dossier Archives (<b>${esc(lieu)}</b>), relu pour vérification, et seulement ensuite les posts seront supprimés de l'application et de la feuille Google.</p><ul class="dos">${lignes}</ul>`
-    : a.etape === 'run' ? `<p>Archivage en cours, ne ferme pas cette fenêtre…</p><p class="muted">${esc(a.msg)}</p>`
+  const corps = a.etape === 'confirm' ? `<p>Un ZIP par société et par mois sera écrit dans le dossier Archives (<b>${esc(lieu)}</b>), relu pour vérification, et seulement ensuite les posts seront supprimés de l'application et de la feuille Google.</p><ul class="dos">${lignes}</ul><label class="chk"><input type="checkbox" data-act="arch-videos" ${a.videos ? 'checked' : ''}> Inclure aussi les vidéos compressées (très long : chaque vidéo est rejouée en entier, fenêtre visible). Sinon : textes et miniatures, les vidéos originales restent dans tes dossiers.</label>`
+    : a.etape === 'run' ? `<p>Archivage en cours, ne ferme pas cette fenêtre…</p><p class="muted">${esc(a.msg)}</p><p class="muted small">Si rien ne bouge pendant une minute, clique sur « Arrêter » : aucun post n'est supprimé tant que l'archive n'est pas écrite et vérifiée.</p>`
       : `<ul class="dos">${a.rapport.map(r => `<li><div><b>${r.ok ? '✔' : '✖'} ${esc(r.societe.nom)}</b> · ${esc(r.mois ? Arch.libelleMois(r.mois) : '')}<div class="${r.ok ? 'muted' : 'bad'} small">${esc(r.msg)}</div></div></li>`).join('')}</ul>`;
   m.innerHTML = `<div class="dialog"><header><h2>Archiver ${esc(Arch.libelle(a.items))} ?</h2>${a.etape !== 'run' ? '<button class="btn ghost" data-act="arch-close">✕</button>' : ''}</header><div class="body">${corps}</div>
-    <footer><span></span>${a.etape === 'confirm' ? '<button class="btn" data-act="arch-run">Lancer l\'archivage</button>' : a.etape === 'fin' ? '<button class="btn" data-act="arch-close">Fermer</button>' : ''}</footer></div>`;
+    <footer><span></span>${a.etape === 'confirm' ? '<button class="btn" data-act="arch-run">Lancer l\'archivage</button>' : a.etape === 'fin' ? '<button class="btn" data-act="arch-close">Fermer</button>' : a.etape === 'run' ? '<button class="btn ghost" data-act="arch-stop">Arrêter</button>' : ''}</footer></div>`;
 }
 
 async function viewFolder(did) {
