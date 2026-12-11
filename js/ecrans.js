@@ -6,6 +6,7 @@ import { iso, addDays, monday, eventsIn } from './events.js';
 import * as FS from './fs.js';
 import * as M from './media.js';
 import { ic } from './icons.js';
+import { lienPoste, lancer } from './poste.js';
 import * as Dictee from './dictee.js';
 
 const urlOk = u => typeof u === 'string' && /^(https?:|data:|blob:)/i.test(u);
@@ -422,8 +423,8 @@ ${briefs}`);
     'ev-del': async () => { if (!confirm('Supprimer cet événement ?')) return; await DB.removeDoc('evenements', ui.ev.id); ui.ev = null; renderEv(); await S.refreshPending(); await c.refresh(); S.sync().then(c.refresh); },
     /* publier */
     'pub-copy': t => copy(legende(P(t.dataset.id), t.dataset.n)),
-    'pub-open': async t => { const n = t.dataset.n; await copy(legende(P(t.dataset.id), n)); window.open(NETS[n].publier, '_blank', 'noopener'); toast('Texte copié : colle-le dans la page qui s\'ouvre'); },
-    'pub-metri': async t => { const p = P(t.dataset.id), s = soc(p.entrepriseId); await copy(legende(p, t.dataset.n)); window.open(metricoolUrl(s), '_blank', 'noopener'); toast(`Texte copié. Dans Metricool : « Créer une publication », colle le texte, ajoute le visuel, choisis le ${fmtJour(p.date)} à ${p.heure || '?'} puis « Programmer ».`, 9000); },
+    'pub-open': async t => { const n = t.dataset.n, p = P(t.dataset.id), s = soc(p.entrepriseId), lien = lienPoste(s?.nom, n); await copy(legende(p, n)); if (lien) { lancer(lien); return void toast(`Texte copié. Le profil Chrome de ${s.nom} s'ouvre sur ${NETS[n].l} : colle le texte.`, 6000); } window.open(NETS[n].publier, '_blank', 'noopener'); toast('Texte copié : colle-le dans la page qui s\'ouvre'); },
+    'pub-metri': async t => { const p = P(t.dataset.id), s = soc(p.entrepriseId); await copy(legende(p, t.dataset.n)); { const lien = lienPoste(s?.nom, 'metricool'); if (lien) lancer(lien); else window.open(metricoolUrl(s), '_blank', 'noopener'); } toast(`Texte copié. Dans Metricool : « Créer une publication », colle le texte, ajoute le visuel, choisis le ${fmtJour(p.date)} à ${p.heure || '?'} puis « Programmer ».`, 9000); },
     'pub-heure': async t => { const id = t.dataset.id, d = $('#pd-' + id)?.value, h = $('#ph-' + id)?.value; if (!d || !h) return toast('Choisis le jour et l\'heure'); await savePost(id, { date: d, heure: h }); toast('Heure de diffusion enregistrée : ' + h); },
     'pub-prog': async t => { const id = t.dataset.id, d = $('#pd-' + id)?.value, h = $('#ph-' + id)?.value; await savePost(id, { statut: 'programme', ...(d ? { date: d } : {}), ...(h ? { heure: h } : {}), programmeLe: new Date().toISOString() }); toast('Marqué « Programmé » : tu le retrouves dans Planning et dans Metricool'); },
     'pub-deprog': async t => { await savePost(t.dataset.id, { statut: 'pret', programmeLe: '' }); toast('Remis en « Validé »'); },
