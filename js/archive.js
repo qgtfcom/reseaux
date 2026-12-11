@@ -145,18 +145,21 @@ export async function ecrireEtVerifier(h, nom, bytes) {
 /** Archive les éléments demandés. Retourne un rapport ; supprime les posts seulement si tout est vérifié. */
 export async function archiver(app, items, lieu, suppr, onEtape = () => {}, opts = {}) {
   const rapport = [];
-  // 1) autorisations d'abord (elles exigent un clic) : on ne commence rien tant que tout n'est pas prêt
+  // 1) autorisations d'abord. Chrome n'accepte une demande d'accès que juste après un clic : on les lance TOUTES en même temps
+  //    (pas l'une après l'autre), chacune avec un délai, et un dossier qui ne répond pas est écarté au lieu de tout bloquer.
   const prets = [];
-  for (const it of items) {
-    const dests = destinations(it.societe, lieu), cibles = [], absents = [];
-    for (const d of dests) {
-      const h = await FS.handleOf(it.societe.id, d.id);
-      if (!h) { absents.push(d.nom); continue; }
-      onEtape(`${it.societe.nom} : vérification du dossier ${d.nom}…`);
-      try { if (await attendreMax(20000, FS.ensurePermission(h, true), 'autorisation sans réponse')) cibles.push({ d, h }); else absents.push(d.nom + ' (accès refusé)'); } catch (e) { absents.push(d.nom + ' (' + (e.message || 'inaccessible') + ')'); }
-    }
-    if (it.posts.some(p => p.media?.fichiers?.length)) { onEtape(`${it.societe.nom} : recherche des médias sur cet ordinateur…`); try { await attendreMax(60000, M.indexer(it.societe, { geste: true, force: true }), 'recherche trop longue'); } catch {} }
-    if (!dests.length || absents.length) rapport.push({ ...it, ok: false, msg: dests.length ? 'Dossier(s) à choisir sur cet ordinateur (Sociétés › Modifier › Dossiers) : ' + absents.join(', ') : 'Aucun dossier Archives pour ce réglage.' });
+  const plan = items.map(it => ({ it, dests: destinations(it.societe, lieu) }));
+  const demandes = [];
+  for (const pl of plan) for (const d of pl.dests) demandes.push({ pl, d, p: FS.handleOf(pl.it.societe.id, d.id).then(h => h ? attendreMax(15000, FS.ensurePermission(h, true), 'pas de réponse').then(ok => ({ h, ok }), e => ({ h, ok: false, err: e.message })) : { h: null, ok: false, err: 'pas de dossier choisi sur cet ordinateur' }) });
+  onEtape('Vérification des dossiers d\'archives…');
+  for (const x of demandes) x.r = await x.p;
+  for (const pl of plan) {
+    const { it, dests } = pl, cibles = [], absents = [];
+    for (const x of demandes.filter(y => y.pl === pl)) { if (x.r.ok) cibles.push({ d: x.d, h: x.r.h }); else absents.push(`${x.d.nom} (${x.r.err || 'accès refusé'})`); }
+    // « Les deux » : un dossier en panne n'empêche pas d'archiver dans l'autre. Un seul lecteur choisi : il doit marcher.
+    const bloque = !dests.length || (lieu === 'both' ? !cibles.length : absents.length);
+    if (!bloque && it.posts.some(p => p.media?.fichiers?.length)) { onEtape(`${it.societe.nom} : recherche des médias sur cet ordinateur…`); try { await attendreMax(60000, M.indexer(it.societe, { geste: false, force: true }), 'recherche trop longue'); } catch {} }
+    if (bloque) rapport.push({ ...it, ok: false, msg: dests.length ? 'Dossier d\'archives inaccessible (à re-choisir dans Sociétés › Modifier › Dossiers) : ' + absents.join(', ') : 'Aucun dossier Archives pour ce réglage (' + (LIEUX[lieu] || lieu) + ') : ajoute-le dans Sociétés › Modifier › Dossiers.' });
     else prets.push({ ...it, cibles });
   }
   // 2) construction, écriture, vérification, puis suppression
