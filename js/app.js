@@ -12,7 +12,7 @@ import * as Sem from './semaine.js';
 import * as Zoom from './zoom.js';
 import { NETS, JOURS, STATUTS, ROLES_DOSSIER, POLICES, normalizeSociete, newSocieteId, ensureAtelierSurface, ensureLogosSocietes, ensureParametres, importerAncienneAppli, uid } from './model.js';
 
-const VERSION = '1.3.43';
+const VERSION = '1.3.44';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,9 +72,14 @@ function shell(inner) {
     <main class="main"><header class="top"><div class="statusbar">${net}${pend}${st.syncing ? '<span class="chip">Synchronisation…</span>' : (st.lastSync ? `<span class="chip">Synchro ${fmtTime(st.lastSync)}</span>` : '')}</div>
     <div class="row">${Zoom.controle(zoomVal())}<button class="btn ghost iconbtn cloche ${app.semDue ? 'due' : ''}" data-act="sem-open" title="Sauvegarde de la semaine" aria-label="Sauvegarde de la semaine">${ic('bell')}${app.semDue ? '<span class="pastille"></span>' : ''}</button><button class="btn ghost iconbtn" data-act="theme" title="Mode clair / sombre" aria-label="Basculer clair / sombre">${ic(theme() === 'dark' ? 'sun' : 'moon')}</button>
     <button class="btn ghost ${st.syncing ? 'loading' : ''}" data-act="sync">${ic('refresh', 18)}<span>Synchroniser</span></button></div></header>
-    ${bandeauSemaine()}${bandeauArchive()}
+    ${bandeauCadre()}${bandeauSemaine()}${bandeauArchive()}
     ${st.error ? `<div class="banner bad">${esc(st.error)} <span id="gbtn-inline"></span></div>` : ''}
     <div class="content"${Zoom.style(zoomVal())}>${inner}</div>${fab}</main></div>`;
+}
+
+function bandeauCadre() {
+  if (!FS.enCadre()) return '';
+  return `<div class="banner warn"><b>Pilote Réseaux est dans une fenêtre de Cockpit.</b> Ici, Chrome bloque les sauvegardes et le choix des dossiers, et garde des données à part. <a class="btn sm" href="${esc(location.href)}" target="_blank" rel="noopener">Ouvrir en grand</a></div>`;
 }
 
 function bandeauSemaine() {

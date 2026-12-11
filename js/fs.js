@@ -3,12 +3,15 @@
 import * as DB from './db.js';
 
 export const supported = () => typeof window.showDirectoryPicker === 'function';
+/** Vrai quand Pilote Réseaux est affiché dans une fenêtre intégrée d'un autre site (ex. Cockpit) : Chrome y interdit le choix de dossier et sépare les données. */
+export const enCadre = () => { try { return window.top !== window; } catch { return true; } };
 const IMG = /\.(jpe?g|png|webp|gif|heic|avif)$/i, VID = /\.(mp4|mov|m4v|webm|mkv)$/i, AUD = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 export const kindOf = n => IMG.test(n) ? 'image' : VID.test(n) ? 'video' : AUD.test(n) ? 'audio' : null;
 const key = (societeId, dossierId) => societeId + '|' + dossierId;
 
 export async function link(societeId, dossierId) {
   if (!supported()) throw new Error("Ce navigateur ne permet pas de choisir un dossier. Utilise Chrome ou Edge sur ordinateur.");
+  if (enCadre()) throw new Error("Le choix d'un dossier est bloqué dans cette fenêtre intégrée. Ouvre Pilote Réseaux en grand (bouton « Ouvrir Pilote Réseaux en grand » dans Cockpit).");
   const h = await window.showDirectoryPicker({ id: 'pr-' + dossierId.slice(0, 20), mode: 'readwrite' });
   await DB.putHandle(key(societeId, dossierId), h);
   return h.name;
