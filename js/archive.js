@@ -82,22 +82,23 @@ async function mediasLocaux(societe, p, files, manquants, stats, onEtape, opts =
   for (const f of fich) {
     if (opts.arret?.()) throw new Error('archivage arrêté');
     const base = `medias/${p.id}_${nomSur(f.role + (f.n || '') + (f.reseau ? '-' + f.reseau : ''))}`;
-    let file = null; try { file = await M.ouvrirFichier(societe, f.nom); } catch {}
+    onEtape(`${p.titre || p.id} : lecture de ${f.nom}…`);
+    let file = null; try { file = await attendreMax(25000, M.ouvrirFichier(societe, f.nom), 'lecture trop lente (fichier en ligne non téléchargé ?)'); } catch (e) { manquants.push(`${p.titre || p.id} : ${f.nom} (${e.message})`); continue; }
     if (!file) { manquants.push(`${p.titre || p.id} : ${f.nom} (fichier introuvable sur cet ordinateur)`); continue; }
     stats.avant += file.size;
-    try {
+    try { await attendreMax(opts.videos ? 240000 : 40000, (async () => {
       if (f.type === 'image') {
         const r = await C.miniatureImage(file, { max: 640, maxBytes: LIMITES.miniature }); files.push({ name: base + '.jpg', data: new Uint8Array(await r.blob.arrayBuffer()) }); stats.apres += r.blob.size; stats.n++;
       } else if (!video) {                        // une seule vidéo par post (TikTok / Facebook / Instagram sont en général la même vidéo)
         video = true;
         onEtape(`${p.titre || p.id} : miniature de la vidéo…`);
         const mini = await C.miniatureVideo(file, { max: 640, maxBytes: LIMITES.miniature }); files.push({ name: `medias/${p.id}_miniature.jpg`, data: new Uint8Array(await mini.blob.arrayBuffer()) }); stats.apres += mini.blob.size;
-        if (!opts.videos) { stats.videosIgnorees = (stats.videosIgnorees || 0) + 1; continue; }
+        if (!opts.videos) { stats.videosIgnorees = (stats.videosIgnorees || 0) + 1; return; }
         const r = await C.compresserVideo(file, { maxBytes: LIMITES.video, arret: opts.arret, onProgress: x => onEtape(`${p.titre || p.id} : compression de la vidéo ${Math.round(x * 100)} %…`) });
         if (r.trop_gros) manquants.push(`${p.titre || p.id} : vidéo gardée en miniature seulement (${Math.round(r.octets / 1e6 * 10) / 10} Mo après compression, limite ${LIMITES.video / 1e6} Mo)`);
         else { files.push({ name: `medias/${p.id}_video.${r.ext}`, data: new Uint8Array(await r.blob.arrayBuffer()) }); stats.apres += r.octets; stats.n++; }
       }
-    } catch (e) { if (/arrêté/.test(e.message)) throw e; manquants.push(`${p.titre || p.id} : ${f.nom} (compression impossible : ${e.message})`); }
+    })(), 'traitement trop long'); } catch (e) { if (/arrêté/.test(e.message)) throw e; manquants.push(`${p.titre || p.id} : ${f.nom} (non inclus : ${e.message})`); }
   }
   if (!files.some(x => x.name.startsWith(`medias/${p.id}_`)) && /^data:/.test(m.poster || '')) {     // repli : la miniature enregistrée avec le post
     const d = C.depuisDataUrl(m.poster); if (d) { files.push({ name: `medias/${p.id}_miniature.jpg`, data: d.bytes }); stats.apres += d.bytes.length; stats.n++; }
