@@ -24,6 +24,14 @@ export async function brief(societe, regles) {
   ].filter(Boolean).join('\n');
 }
 
+/** Consigne de veille : avant de créer un post, aller voir ce qui se fait sur Facebook et Instagram, et récupérer des images. */
+export const VEILLE = `VEILLE AVANT DE CRÉER (obligatoire, pour chaque post) :
+1) Avant d'écrire ou de fabriquer, va voir ce qui se fait sur Facebook et Instagram (avec ton navigateur) : les pages et comptes de mes concurrents et confrères du même métier, ceux des fournisseurs (Saint-Gobain, Equinoxe, marques de films et de covering), les hashtags du thème et les publications qui marchent bien (réactions, commentaires, partages). Regarde aussi mes propres pages pour ne pas me répéter. Retiens : les sujets, les accroches, la longueur des textes, les hashtags, les formats (carrousel, Reel, Story) et le style des visuels.
+2) Récupère les images utiles : enregistre sur mon PC, dans Documents\\QG Tfcom\\Reseaux\\Veille\\<société>\\<AAAA-MM-JJ>, les photos et visuels qui conviennent au post, avec un petit fichier texte qui note pour chacun la page d'origine, le lien et la date.
+3) Droits : une image prise sur le compte de quelqu'un d'autre ne se republie pas telle quelle sans son accord. Utilise-la telle quelle seulement si elle vient d'un fournisseur ou d'un partenaire dont le contenu est fait pour être relayé (en citant la source), ou si elle est libre de droits. Sinon, sers-t'en comme modèle (cadrage, ambiance, composition) et refais le visuel avec MES photos ou des photos libres de droits (Unsplash, Pexels, Pixabay). Dis-moi à chaque post lesquelles sont reprises telles quelles et d'où elles viennent.
+4) Reste vrai : aucun faux avant/après ni fausse réalisation présentés comme les miens, et ne reprends jamais les photos ou vidéos de mes publications précédentes.
+5) Dans ta réponse, donne en 3 lignes maximum ce que tu as observé et ce que tu en as retenu pour ce post.`;
+
 /** Exécute une demande de réécriture selon le mode choisi. Renvoie { texte } ou { aCopier }. */
 export async function demander(prompt) {
   const c = conf();

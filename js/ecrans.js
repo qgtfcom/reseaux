@@ -57,6 +57,8 @@ Ces publications sont prévues PLUS TARD dans la semaine : on prépare leur vid�
 
 Pour chaque post : fabrique le média pour TOUS les réseaux listés du post (et seulement ceux-là) : version de chaque réseau (Instagram, Facebook, TikTok…), texte propre à chaque réseau + hashtags, et la version Story si c'est un visuel. Range-le au bon nom dans le dossier d'enregistrement de la société, au format « Société - AAAA-MM-JJ - Titre du post - Réseau » (.mp4 vidéo, .jpg images), enregistre la recette dans Reseaux\\recettes, puis dis-moi quand c'est prêt. Le logiciel les retrouve avec « Rattacher automatiquement » et le post passe en « À valider ».
 
+${IA.VEILLE}
+
 Vidéo : verticale 1080x1920, textes lisibles en bas de l'écran (assez longtemps pour être lus), pas de visages de face, musique à volume bas avec fondu entrée/sortie, mp4 H.264 + AAC.
 
 POSTS À PRÉPARER :${corps}${briefs}`;
@@ -382,6 +384,8 @@ Format et règles techniques : vidéo verticale 1080x1920, textes toujours en ba
 Semaine du ${a} au ${b}. Propose-moi le planning de cette semaine pour : ${cibles.map(s => s.nom).join(', ')}.
 
 Règles : 2 publications par semaine et par société (en comptant ce qui est déjà prévu et mes idées en attente, que tu reprends en priorité). Appuie-toi sur les temps forts de la semaine quand c'est pertinent. Varie les sujets et les formats (visuel carrousel + Stories, vidéo). Donne-moi d'abord la liste proposée (date, heure, réseaux, titre, format, accroche) et attends mon OK avant de fabriquer.
+
+${IA.VEILLE}
 
 Une fois que j'ai validé : fabrique avec MES photos et vidéos sur MON PC (aucun faux avant/après présenté comme un vrai chantier ; à défaut, média clairement graphique). Rythme : visuels le lundi et le mardi, vidéos le mercredi ou le jeudi. Lis d'abord Documents\\QG Tfcom\\Reseaux\\recettes\\README.md. Pour chaque post : texte par réseau + hashtags, média rangé au bon nom dans Documents\\QG Tfcom\\Reseaux\\<société> (vidéos aussi dans P:\\Dossier pro\\<société>\\Vidéos prêtes à publier), recette enregistrée, puis termine TA RÉPONSE par un bloc de code \`\`\`json qui contient un tableau avec un objet par post (je le copie-colle tel quel dans Pilote Réseaux, cadre « Coller la réponse de Claude » du Planning). Champs : entrepriseId (${cibles.map(s => '« ' + s.id + ' » pour ' + s.nom).join(', ')}), titre, date (AAAA-MM-JJ), heure (HH:MM), reseaux (liste parmi facebook, instagram, tiktok, linkedin, uniquement les réseaux où j'ai un compte), type (« video » ou « carousel »), consignes, script, textes (un texte par réseau), hashtags, statut (« a_creer » tant que le média n'est pas fabriqué, « a_valider » quand il l'est). DÈS QUE JE TE DIS OK AU PLANNING, donne-moi tout de suite ce bloc avec les posts en « a_creer » pour que je les voie dans mon planning, puis fabrique-les.
 
